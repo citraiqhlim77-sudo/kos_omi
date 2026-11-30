@@ -328,21 +328,33 @@ export const PaymentInvoiceClient: React.FC<PaymentInvoiceClientProps> = ({
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  disabled={isPayingDirect}
-                  onClick={handleDirectPay}
-                  className="w-full flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl font-bold text-sm text-white bg-[hsl(186,72%,24%)] hover:bg-[hsl(186,74%,18%)] transition-all cursor-pointer"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>
-                    {isPayingDirect
-                      ? 'Mengirim Konfirmasi...'
-                      : invoice.status === 'PENDING'
-                      ? 'Kirim Ulang Konfirmasi Transfer'
-                      : 'Konfirmasi Sudah Transfer Bank BRI'}
-                  </span>
-                </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    disabled={isPayingDirect}
+                    onClick={handleDirectPay}
+                    className="w-full flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl font-bold text-sm text-white bg-[hsl(186,72%,24%)] hover:bg-[hsl(186,74%,18%)] transition-all cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>
+                      {isPayingDirect
+                        ? 'Mengirim Konfirmasi...'
+                        : invoice.status === 'PENDING'
+                        ? 'Kirim Ulang Konfirmasi Transfer'
+                        : 'Konfirmasi Transfer Bank BRI'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isPayingDirect}
+                    onClick={() => setIsPaymentModalOpen(true)}
+                    className="w-full flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl font-bold text-sm text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-300 transition-all cursor-pointer"
+                  >
+                    <CreditCard className="w-4 h-4 text-sky-700" />
+                    <span>Bayar Otomatis via Midtrans</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -375,6 +387,16 @@ export const PaymentInvoiceClient: React.FC<PaymentInvoiceClientProps> = ({
                   <span>
                     {isPayingDirect ? 'Mengirim...' : 'Konfirmasi Transfer BRI'}
                   </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isPayingDirect}
+                  onClick={() => setIsPaymentModalOpen(true)}
+                  className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-xs sm:text-sm text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-300 disabled:opacity-50 transition-all cursor-pointer"
+                >
+                  <CreditCard className="w-4 h-4 text-sky-700" />
+                  <span>Bayar Otomatis via Midtrans</span>
                 </button>
 
                 <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 flex items-center gap-2.5 text-xs text-blue-900">
