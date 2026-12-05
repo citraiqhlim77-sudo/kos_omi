@@ -1,4 +1,4 @@
-﻿import { Metadata } from 'next';
+import { Metadata } from 'next';
 import NextLink from 'next/link';
 import Image from 'next/image';
 import { fetchPaymentStatusFromServerAction } from '@/actions/payments';
@@ -16,6 +16,8 @@ ArrowRight,
 ShieldCheck,
 MapPin
 } from 'lucide-react';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Konfirmasi Pembayaran - Kos Omi Sungai Bangek, Padang',

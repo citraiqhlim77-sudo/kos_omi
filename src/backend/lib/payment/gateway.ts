@@ -98,19 +98,9 @@ const pendingSnapRequests = new Map<string, Promise<SnapTransactionResult>>();
 
 export class MidtransGateway implements PaymentGateway {
   private serverKey: string;
-  private snapBaseUrl: string;
-  private coreBaseUrl: string;
-  private isProduction: boolean;
 
   constructor() {
     this.serverKey = process.env.MIDTRANS_SERVER_KEY || 'SB-Mid-server-sample-key';
-    this.isProduction = process.env.MIDTRANS_IS_PRODUCTION === 'true';
-    this.snapBaseUrl =
-      process.env.MIDTRANS_SNAP_BASE_URL ||
-      (this.isProduction ? 'https://app.midtrans.com' : 'https://app.sandbox.midtrans.com');
-    this.coreBaseUrl =
-      process.env.MIDTRANS_CORE_BASE_URL ||
-      (this.isProduction ? 'https://api.midtrans.com' : 'https://api.sandbox.midtrans.com');
   }
 
   /**
@@ -140,10 +130,19 @@ export class MidtransGateway implements PaymentGateway {
       return await pendingSnapRequests.get(cleanOrderId)!;
     }
 
-    // 3. Mencegah transaksi ganda: Cek database invoice
+      // 3. Mencegah transaksi ganda: Cek database invoice (abaikan token mock lama jika key asli aktif)
+    const activeServerKey = process.env.MIDTRANS_SERVER_KEY || this.serverKey;
+    const hasRealServerKey = Boolean(
+      activeServerKey &&
+        !activeServerKey.includes('dummy') &&
+        !activeServerKey.includes('sample') &&
+        !activeServerKey.includes('xxxx')
+    );
+
     try {
       const existingPayment = await dbGetPaymentByInvoice(cleanOrderId);
-      if (existingPayment?.snapToken && existingPayment?.snapRedirectUrl) {
+      const isMockStored = existingPayment?.snapToken?.startsWith('snap-token-');
+      if (existingPayment?.snapToken && existingPayment?.snapRedirectUrl && (!hasRealServerKey || !isMockStored)) {
         const result: SnapTransactionResult = {
           token: existingPayment.snapToken,
           redirectUrl: existingPayment.snapRedirectUrl,
@@ -159,7 +158,12 @@ export class MidtransGateway implements PaymentGateway {
     // Jalankan eksekusi dengan penanganan concurrency lock
     const requestPromise = (async () => {
       // Basic Auth: base64(Server Key + ":") sesuai PRD Bab 11 Task 2.6
-      const authHeader = `Basic ${Buffer.from(`${this.serverKey}:`).toString('base64')}`;
+      const serverKeyNow = process.env.MIDTRANS_SERVER_KEY || this.serverKey;
+      const isProdNow = process.env.MIDTRANS_IS_PRODUCTION === 'true';
+      const snapBaseNow =
+        process.env.MIDTRANS_SNAP_BASE_URL ||
+        (isProdNow ? 'https://app.midtrans.com' : 'https://app.sandbox.midtrans.com');
+      const authHeader = `Basic ${Buffer.from(`${serverKeyNow}:`).toString('base64')}`;
 
       const baseUrl = process.env.AUTH_URL || 'http://localhost:3000';
       const payload = {
@@ -194,16 +198,16 @@ export class MidtransGateway implements PaymentGateway {
 
       // Cek apakah server key adalah sandbox dummy / belum diset di .env
       const isDummyKey =
-        !this.serverKey ||
-        this.serverKey.includes('dummy') ||
-        this.serverKey.includes('sample') ||
-        this.serverKey.includes('xxxx') ||
-        this.serverKey === 'SB-Mid-server-dummy-key-kosomi' ||
-        this.serverKey === 'SB-Mid-server-sample-key';
+        !serverKeyNow ||
+        serverKeyNow.includes('dummy') ||
+        serverKeyNow.includes('sample') ||
+        serverKeyNow.includes('xxxx') ||
+        serverKeyNow === 'SB-Mid-server-dummy-key-kosomi' ||
+        serverKeyNow === 'SB-Mid-server-sample-key';
 
       if (!isDummyKey) {
         try {
-          const res = await fetch(`${this.snapBaseUrl}/snap/v1/transactions`, {
+          const res = await fetch(`${snapBaseNow}/snap/v1/transactions`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -260,6 +264,13 @@ export class MidtransGateway implements PaymentGateway {
    */
   async createSnapForInvoice(invoiceCode: string): Promise<SnapTransactionResult> {
     const cleanCode = invoiceCode.trim().toUpperCase();
+    const activeServerKey = process.env.MIDTRANS_SERVER_KEY || this.serverKey;
+    const hasRealServerKey = Boolean(
+      activeServerKey &&
+        !activeServerKey.includes('dummy') &&
+        !activeServerKey.includes('sample') &&
+        !activeServerKey.includes('xxxx')
+    );
 
     // 1. Ambil invoice dari database
     const payment = await dbGetPaymentByInvoice(cleanCode);
@@ -267,8 +278,9 @@ export class MidtransGateway implements PaymentGateway {
       throw new Error(`Invoice ${invoiceCode} tidak ditemukan di sistem Kos Omi.`);
     }
 
-    // 2. Mencegah transaksi ganda jika sudah ada token
-    if (payment.snapToken && payment.snapRedirectUrl) {
+    // 2. Mencegah transaksi ganda jika sudah ada token (abaikan token mock lama jika key asli aktif)
+    const isMockStored = payment.snapToken?.startsWith('snap-token-');
+    if (payment.snapToken && payment.snapRedirectUrl && (!hasRealServerKey || !isMockStored)) {
       return {
         token: payment.snapToken,
         redirectUrl: payment.snapRedirectUrl,
@@ -305,10 +317,15 @@ export class MidtransGateway implements PaymentGateway {
    * Mengambil status transaksi langsung dari Midtrans Core API (/v2/{order_id}/status)
    */
   async getTransactionStatus(orderId: string): Promise<MidtransStatusResponse | null> {
-    const authHeader = `Basic ${Buffer.from(`${this.serverKey}:`).toString('base64')}`;
+    const serverKeyNow = process.env.MIDTRANS_SERVER_KEY || this.serverKey;
+    const isProdNow = process.env.MIDTRANS_IS_PRODUCTION === 'true';
+    const coreBaseNow =
+      process.env.MIDTRANS_CORE_BASE_URL ||
+      (isProdNow ? 'https://api.midtrans.com' : 'https://api.sandbox.midtrans.com');
+    const authHeader = `Basic ${Buffer.from(`${serverKeyNow}:`).toString('base64')}`;
 
     try {
-      const res = await fetch(`${this.coreBaseUrl}/v2/${orderId}/status`, {
+      const res = await fetch(`${coreBaseNow}/v2/${orderId}/status`, {
         method: 'GET',
         headers: {
           Accept: 'application/json',
@@ -355,7 +372,8 @@ export class MidtransGateway implements PaymentGateway {
       if (!signatureKey || !orderId || !statusCode || !grossAmount) {
         return false;
       }
-      const rawString = `${orderId}${statusCode}${grossAmount}${this.serverKey}`;
+      const serverKeyNow = process.env.MIDTRANS_SERVER_KEY || this.serverKey;
+      const rawString = `${orderId}${statusCode}${grossAmount}${serverKeyNow}`;
       const calculated = crypto.createHash('sha512').update(rawString).digest('hex');
       return calculated.toLowerCase() === signatureKey.toLowerCase();
     } catch (err) {

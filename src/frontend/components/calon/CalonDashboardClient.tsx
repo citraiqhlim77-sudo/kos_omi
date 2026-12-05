@@ -1,35 +1,37 @@
 'use client';
 
-import React,{ useState,useEffect } from 'react';
+import React, { useState, useEffect, useTransition } from 'react';
 import NextLink from 'next/link';
 import Image from 'next/image';
-import { Reservation,PaymentInvoice } from '@/types/reservation';
+import { Reservation, PaymentInvoice } from '@/types/reservation';
 import { formatRupiah } from '@/data/rooms';
-import { ReservationStatusBadge,PaymentStatusBadge } from '@/components/ui/Badge';
+import { ReservationStatusBadge, PaymentStatusBadge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import dynamic from 'next/dynamic';
 import {
-cancelReservationByCalonAction,
-fetchMyReservationsAction,
+  approveReservationForDemoAction,
+  cancelReservationByCalonAction,
+  fetchMyReservationsAction,
 } from '@/actions/reservations';
 import {
-submitPaymentConfirmationAction,
+  submitPaymentConfirmationAction,
+  resetPaymentToUnpaidAction,
 } from '@/actions/payments';
-import { getClientSession,setClientSession } from '@/lib/auth-client';
+import { getClientSession, setClientSession } from '@/lib/auth-client';
 import {
-KosOmiPaymentSelector
+  KosOmiPaymentSelector
 } from '@/components/payment/KosOmiPaymentMethods';
 import { useRouter } from 'next/navigation';
 import {
-Clock,CreditCard,
-Building,
-CheckCircle2,
-AlertCircle,
-FileText,
-User,
-ArrowRight,
-ExternalLink,
-Phone,XCircle
+  Clock, CreditCard,
+  Building,
+  CheckCircle2,
+  AlertCircle,
+  FileText,
+  User,
+  ArrowRight,
+  ExternalLink,
+  Phone, XCircle
 } from 'lucide-react';
 
 // Dynamic import untuk modal pembayaran Midtrans Snap (Task 3.6 Performa & Optimasi)
@@ -249,11 +251,10 @@ export const CalonDashboardClient: React.FC<CalonDashboardClientProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               {/* Tahap 1: Pengajuan */}
               <div
-                className={`p-3.5 rounded-xl border ${
-                  current.status === 'PENDING_REVIEW'
-                    ? 'border-[hsl(186,72%,24%)] bg-blue-50/40 ring-1 ring-[hsl(186,72%,24%)]'
-                    : 'border-zinc-200 bg-zinc-50'
-                }`}
+                className={`p-3.5 rounded-xl border ${current.status === 'PENDING_REVIEW'
+                  ? 'border-[hsl(186,72%,24%)] bg-blue-50/40 ring-1 ring-[hsl(186,72%,24%)]'
+                  : 'border-zinc-200 bg-zinc-50'
+                  }`}
               >
                 <div className="flex items-center gap-2 mb-1.5">
                   <div className="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs font-bold">
@@ -266,21 +267,19 @@ export const CalonDashboardClient: React.FC<CalonDashboardClientProps> = ({
 
               {/* Tahap 2: Verifikasi 2x24 Jam */}
               <div
-                className={`p-3.5 rounded-xl border ${
-                  current.status === 'PENDING_REVIEW'
-                    ? 'border-amber-300 bg-amber-50/50'
-                    : current.status === 'APPROVED' || current.status === 'PAID'
+                className={`p-3.5 rounded-xl border ${current.status === 'PENDING_REVIEW'
+                  ? 'border-amber-300 bg-amber-50/50'
+                  : current.status === 'APPROVED' || current.status === 'PAID'
                     ? 'border-zinc-200 bg-zinc-50'
                     : 'border-zinc-200 bg-zinc-50 opacity-60'
-                }`}
+                  }`}
               >
                 <div className="flex items-center gap-2 mb-1.5">
                   <div
-                    className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                      current.status === 'APPROVED' || current.status === 'PAID'
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-amber-500 text-white'
-                    }`}
+                    className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${current.status === 'APPROVED' || current.status === 'PAID'
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-amber-500 text-white'
+                      }`}
                   >
                     {current.status === 'APPROVED' || current.status === 'PAID' ? '✓' : '2'}
                   </div>
@@ -295,23 +294,21 @@ export const CalonDashboardClient: React.FC<CalonDashboardClientProps> = ({
 
               {/* Tahap 3: Pembayaran 24 Jam */}
               <div
-                className={`p-3.5 rounded-xl border ${
-                  current.status === 'APPROVED'
-                    ? 'border-sky-400 bg-sky-50/60 ring-2 ring-sky-200'
-                    : current.status === 'PAID'
+                className={`p-3.5 rounded-xl border ${current.status === 'APPROVED'
+                  ? 'border-sky-400 bg-sky-50/60 ring-2 ring-sky-200'
+                  : current.status === 'PAID'
                     ? 'border-zinc-200 bg-zinc-50'
                     : 'border-zinc-200 bg-zinc-50 opacity-60'
-                }`}
+                  }`}
               >
                 <div className="flex items-center gap-2 mb-1.5">
                   <div
-                    className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                      current.status === 'PAID'
-                        ? 'bg-emerald-600 text-white'
-                        : current.status === 'APPROVED'
+                    className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${current.status === 'PAID'
+                      ? 'bg-emerald-600 text-white'
+                      : current.status === 'APPROVED'
                         ? 'bg-sky-600 text-white animate-pulse'
                         : 'bg-zinc-300 text-zinc-700'
-                    }`}
+                      }`}
                   >
                     {current.status === 'PAID' ? '✓' : '3'}
                   </div>
@@ -321,26 +318,24 @@ export const CalonDashboardClient: React.FC<CalonDashboardClientProps> = ({
                   {current.status === 'APPROVED'
                     ? 'Menunggu bayar (Batas 24 Jam)'
                     : current.status === 'PAID'
-                    ? 'Lunas Terverifikasi'
-                    : 'Menunggu persetujuan'}
+                      ? 'Lunas Terverifikasi'
+                      : 'Menunggu persetujuan'}
                 </p>
               </div>
 
               {/* Tahap 4: Siap Huni */}
               <div
-                className={`p-3.5 rounded-xl border ${
-                  current.status === 'PAID'
-                    ? 'border-emerald-300 bg-emerald-50/60 ring-2 ring-emerald-200'
-                    : 'border-zinc-200 bg-zinc-50 opacity-60'
-                }`}
+                className={`p-3.5 rounded-xl border ${current.status === 'PAID'
+                  ? 'border-emerald-300 bg-emerald-50/60 ring-2 ring-emerald-200'
+                  : 'border-zinc-200 bg-zinc-50 opacity-60'
+                  }`}
               >
                 <div className="flex items-center gap-2 mb-1.5">
                   <div
-                    className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                      current.status === 'PAID'
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-zinc-300 text-zinc-700'
-                    }`}
+                    className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${current.status === 'PAID'
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-zinc-300 text-zinc-700'
+                      }`}
                   >
                     {current.status === 'PAID' ? '✓' : '4'}
                   </div>
@@ -414,8 +409,8 @@ export const CalonDashboardClient: React.FC<CalonDashboardClientProps> = ({
                   </div>
                 )}
 
-                {/* Tombol Aksi Utama Konfirmasi Transfer BRI */}
-                <div className="flex flex-col gap-2.5">
+                {/* Tombol Aksi Utama Konfirmasi Transfer BRI & Midtrans */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     disabled={isPayingDirect}
@@ -427,9 +422,22 @@ export const CalonDashboardClient: React.FC<CalonDashboardClientProps> = ({
                       {isPayingDirect
                         ? 'Mengirim Konfirmasi...'
                         : current.payment.status === 'PENDING'
-                        ? 'Kirim Ulang Konfirmasi Transfer BRI'
-                        : 'Konfirmasi Sudah Transfer Bank BRI'}
+                          ? 'Kirim Ulang Konfirmasi Transfer BRI'
+                          : 'Konfirmasi Sudah Transfer Bank BRI'}
                     </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isPayingDirect}
+                    onClick={() => {
+                      setSelectedInvoice(current.payment || null);
+                      setIsPaymentModalOpen(true);
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-2 bg-sky-50 hover:bg-sky-100 border border-sky-300 disabled:opacity-50 text-sky-900 font-extrabold text-sm px-6 py-3.5 rounded-xl transition-all cursor-pointer"
+                  >
+                    <CreditCard size={18} className="text-sky-700" />
+                    <span>Bayar Otomatis via Midtrans</span>
                   </button>
                 </div>
               </div>

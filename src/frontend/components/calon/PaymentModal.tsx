@@ -1,18 +1,23 @@
 'use client';
 
-import React,{ useState,useTransition } from 'react';
+import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { PaymentInvoice,Reservation } from '@/types/reservation';
+import { PaymentInvoice, Reservation } from '@/types/reservation';
 import { formatRupiah } from '@/data/rooms';
 import {
-submitPaymentConfirmationAction,
-getOrCreateSnapTokenAction,
+  fetchPaymentStatusFromServerAction,
+  getOrCreateSnapTokenAction,
 } from '@/actions/payments';
-import { loadSnapScript } from '@/lib/payment/snap-client';
-import { KosOmiPaymentSelector } from '@/components/payment/KosOmiPaymentMethods';
+import { loadSnapScript, triggerSnapPayment } from '@/lib/payment/snap-client';
 import {
-X,ArrowRight,
-AlertCircle
+  X,
+  ArrowRight,
+  AlertCircle,
+  CreditCard,
+  ExternalLink,
+  CheckCircle2,
+  Clock,
+  ShieldCheck,
 } from 'lucide-react';
 
 interface PaymentModalProps {
@@ -28,60 +33,134 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   onClose,
   invoice,
   reservation,
+  onSuccess,
 }) => {
   const router = useRouter();
-  const [selectedMethod, setSelectedMethod] = useState<string>('bri');
-  const [snapToken, setSnapToken] = useState<string | null>(invoice.snapToken || null);
+  const [snapToken, setSnapToken] = useState<string | null>(
+    invoice.snapToken && !invoice.snapToken.startsWith('snap-token-') ? invoice.snapToken : null
+  );
+  const [redirectUrl, setRedirectUrl] = useState<string | null>(
+    invoice.snapRedirectUrl && invoice.snapRedirectUrl.startsWith('http')
+      ? invoice.snapRedirectUrl
+      : null
+  );
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [pendingNotice, setPendingNotice] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   React.useEffect(() => {
     if (isOpen) {
       loadSnapScript();
-      if (!snapToken) {
+      if (!snapToken || !redirectUrl) {
         getOrCreateSnapTokenAction(invoice.invoiceCode).then((res) => {
           if (res.success && res.snapToken) {
             setSnapToken(res.snapToken);
           }
+          if (res.success && res.redirectUrl && res.redirectUrl.startsWith('http')) {
+            setRedirectUrl(res.redirectUrl);
+          }
         });
       }
     }
-  }, [isOpen, invoice.invoiceCode, snapToken]);
+  }, [isOpen, invoice.invoiceCode, snapToken, redirectUrl]);
 
   if (!isOpen) return null;
 
-  const handlePay = () => {
+  const verifyAndRedirectSuccess = async () => {
+    const check = await fetchPaymentStatusFromServerAction(invoice.invoiceCode);
+    if (check.payment && onSuccess) {
+      onSuccess(check.payment);
+    }
+    onClose();
+    router.push(`/pembayaran/selesai?order_id=${invoice.invoiceCode}`);
+    router.refresh();
+  };
+
+  const handleOpenMidtransSnap = () => {
     setError(null);
-    setPendingNotice(null);
+    setStatusNotice(null);
+
     startTransition(async () => {
-      if (!snapToken) {
+      let activeToken = snapToken;
+      let activeRedirect = redirectUrl;
+
+      if (!activeToken || activeToken.startsWith('snap-token-')) {
         const snapRes = await getOrCreateSnapTokenAction(invoice.invoiceCode);
-        if (snapRes.success && snapRes.snapToken) {
-          setSnapToken(snapRes.snapToken);
+        if (!snapRes.success || !snapRes.snapToken) {
+          setError(snapRes.message || 'Gagal menyiapkan transaksi Midtrans.');
+          return;
+        }
+        activeToken = snapRes.snapToken;
+        setSnapToken(snapRes.snapToken);
+        if (snapRes.redirectUrl && snapRes.redirectUrl.startsWith('http')) {
+          activeRedirect = snapRes.redirectUrl;
+          setRedirectUrl(snapRes.redirectUrl);
         }
       }
 
-      const result = await submitPaymentConfirmationAction(invoice.invoiceCode, selectedMethod);
+      if (activeToken.startsWith('snap-token-')) {
+        setError(
+          'Mode Midtrans Sandbox belum aktif (masih token mock). Periksa MIDTRANS_SERVER_KEY di .env.local lalu restart server.'
+        );
+        return;
+      }
 
-      if (result.success) {
-        setPendingNotice(result.message);
+      const opened = await triggerSnapPayment(activeToken, {
+        onSuccess: () => {
+          setStatusNotice('Pembayaran berhasil dikonfirmasi! Mengarahkan ke kuitansi...');
+          verifyAndRedirectSuccess();
+        },
+        onPending: () => {
+          setStatusNotice(
+            'Kode Virtual Account / QRIS Midtrans telah dibuat. Selesaikan pembayaran di Simulator Midtrans Sandbox, lalu klik "Cek Status Pembayaran".'
+          );
+          router.refresh();
+        },
+        onError: () => {
+          setError(
+            'Popup Snap mengalami kendala. Gunakan tombol "Buka Halaman Pembayaran Midtrans" di bawah.'
+          );
+        },
+        onClose: () => {
+          setStatusNotice(
+            'Jendela Midtrans ditutup. Jika sudah membayar di Simulator Midtrans, klik "Cek Status Pembayaran".'
+          );
+        },
+      });
+
+      if (!opened && activeRedirect) {
+        window.open(activeRedirect, '_blank', 'noopener,noreferrer');
+      }
+    });
+  };
+
+  const handleCheckStatus = () => {
+    setError(null);
+    startTransition(async () => {
+      const check = await fetchPaymentStatusFromServerAction(invoice.invoiceCode);
+      if (check.isVerified && check.payment) {
+        if (onSuccess) onSuccess(check.payment);
+        onClose();
+        router.push(`/pembayaran/selesai?order_id=${invoice.invoiceCode}`);
         router.refresh();
       } else {
-        setError(result.message || 'Gagal mengirim konfirmasi pembayaran.');
+        setStatusNotice(
+          'Status di Midtrans belum lunas. Pastikan Anda sudah menekan Pay di https://simulator.sandbox.midtrans.com atau selesaikan transaksi terlebih dahulu.'
+        );
       }
     });
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-900/60 animate-in fade-in duration-200 overflow-y-auto">
-      <div className="bg-white rounded-2xl max-w-xl w-full overflow-hidden shadow-2xl border border-zinc-200 animate-in zoom-in-95 duration-150 my-auto">
-        {/* Header Modal Pembayaran Kos Omi */}
+      <div className="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl border border-zinc-200 animate-in zoom-in-95 duration-150 my-auto">
         <div className="bg-zinc-900 text-white p-5 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[hsl(186,72%,24%)] flex items-center justify-center font-bold text-sm overflow-hidden p-0"><img src="/logo-kos-omi.png" alt="Logo Kos Omi" className="w-full h-full object-cover" /></div>
+            <div className="w-8 h-8 rounded-lg bg-[hsl(186,72%,24%)] flex items-center justify-center font-bold text-sm overflow-hidden p-0">
+              <img src="/logo-kos-omi.png" alt="Logo Kos Omi" className="w-full h-full object-cover" />
+            </div>
             <div>
-              <p className="text-xs text-zinc-400 font-medium">Pembayaran Sewa Kamar Kos Omi</p>
+              <p className="text-xs text-zinc-400 font-medium">Pembayaran Otomatis Midtrans</p>
               <h3 className="font-heading font-extrabold text-base leading-tight">
                 Kos Omi Sungai Bangek, Padang
               </h3>
@@ -90,13 +169,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+            className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
           >
             <X size={20} />
           </button>
         </div>
 
-        {/* Ringkasan Tagihan */}
         <div className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
           <div className="bg-zinc-50 p-4 rounded-xl border border-zinc-200 flex items-center justify-between">
             <div>
@@ -116,39 +194,76 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             </div>
           </div>
 
+          <div className="p-4 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-950 space-y-2">
+            <div className="flex items-center gap-2 font-bold text-sky-900">
+              <ShieldCheck size={16} className="text-sky-700 shrink-0" />
+              <span>Kanal Tersedia di Midtrans (Sandbox Test)</span>
+            </div>
+            <p className="text-sky-900 leading-relaxed">
+              Pilih <strong>BRI Virtual Account</strong>, <strong>BCA/BNI/Mandiri VA</strong>,{' '}
+              <strong>QRIS</strong>, atau <strong>DANA / GoPay</strong> langsung di halaman checkout Midtrans.
+            </p>
+          </div>
+
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-lg flex items-center gap-2">
-              <AlertCircle size={15} className="shrink-0" />
+            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl flex items-start gap-2">
+              <AlertCircle size={15} className="shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
 
-          {/* Pilihan Metode Pembayaran Lengkap: QRIS, BRI, BCA, BSI, Nagari, SeaBank, DANA, ShopeePay + Upload Bukti */}
-          {pendingNotice && (
-            <div className="p-3.5 bg-amber-50 border border-amber-300 text-amber-950 text-xs rounded-xl font-semibold">
-              {pendingNotice}
+          {statusNotice && (
+            <div className="p-3.5 bg-amber-50 border border-amber-300 text-amber-950 text-xs rounded-xl font-medium flex items-start gap-2">
+              <Clock size={15} className="shrink-0 mt-0.5 text-amber-700" />
+              <span>{statusNotice}</span>
             </div>
           )}
 
-          <KosOmiPaymentSelector
-            selectedMethod={selectedMethod}
-            onSelectMethod={setSelectedMethod}
-            amountFormatted={formatRupiah(invoice.amount)}
-          />
-
-          {/* Tombol Aksi Bayar */}
-          <div className="space-y-2 pt-1">
+          <div className="space-y-2.5 pt-1">
             <button
               type="button"
-              onClick={handlePay}
+              onClick={handleOpenMidtransSnap}
               disabled={isPending}
-              className="w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm py-3.5 px-4 rounded-xl transition-all active:scale-[0.99] disabled:opacity-50 cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 bg-[hsl(186,72%,24%)] hover:bg-[hsl(186,74%,18%)] text-white font-bold text-sm py-3.5 px-4 rounded-xl transition-all active:scale-[0.99] disabled:opacity-50 cursor-pointer"
             >
-              {isPending
-                ? 'Mengirim Konfirmasi...'
-                : 'Konfirmasi Sudah Transfer Bank BRI'}
+              <CreditCard size={17} />
+              <span>{isPending ? 'Membuka Midtrans...' : 'Buka Popup Midtrans Snap (BRI VA / QRIS)'}</span>
               <ArrowRight size={16} />
             </button>
+
+            {redirectUrl && (
+              <a
+                href={redirectUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full inline-flex items-center justify-center gap-2 border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-900 font-bold text-xs py-2.5 px-4 rounded-xl transition-colors"
+              >
+                <ExternalLink size={14} />
+                <span>Atau Buka Halaman Midtrans di Tab Baru</span>
+              </a>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={handleCheckStatus}
+                disabled={isPending}
+                className="inline-flex items-center justify-center gap-1.5 border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs py-2.5 px-3 rounded-xl transition-colors cursor-pointer"
+              >
+                <CheckCircle2 size={14} />
+                <span>Cek Status Pembayaran</span>
+              </button>
+
+              <a
+                href="https://simulator.sandbox.midtrans.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold text-xs py-2.5 px-3 rounded-xl transition-colors"
+              >
+                <ExternalLink size={13} />
+                <span>Buka Simulator Midtrans</span>
+              </a>
+            </div>
           </div>
         </div>
       </div>

@@ -81,10 +81,7 @@ export async function fetchPaymentStatusFromServerAction(
     // Proaktif: jika status masih UNPAID / PENDING, konfirmasi langsung ke Midtrans Core API
     if (payment.status === 'UNPAID' || payment.status === 'PENDING') {
       try {
-        const orderIdToCheck = cleanCode.startsWith('KOS-')
-          ? cleanCode
-          : (cleanCode.startsWith('INV-') ? cleanCode : `INV-${cleanCode}`);
-        const statusRes = await paymentGateway.getTransactionStatus(orderIdToCheck);
+        const statusRes = await paymentGateway.getTransactionStatus(payment.invoiceCode);
         if (
           statusRes &&
           (statusRes.transactionStatus === 'settlement' ||
@@ -279,6 +276,7 @@ export async function getOrCreateSnapTokenAction(invoiceCode: string): Promise<{
   message: string;
   snapToken?: string;
   redirectUrl?: string;
+  isMock?: boolean;
 }> {
   try {
     const cleanCode = invoiceCode.trim().toUpperCase();
@@ -291,6 +289,7 @@ export async function getOrCreateSnapTokenAction(invoiceCode: string): Promise<{
         : 'Sesi pembayaran Midtrans berhasil dibuat',
       snapToken: result.token,
       redirectUrl: result.redirectUrl,
+      isMock: result.isMock,
     };
   } catch (error: any) {
     return {

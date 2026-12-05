@@ -1,26 +1,26 @@
 'use client';
 
-import React,{ useState } from 'react';
+import React, { useState } from 'react';
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
-import { PaymentInvoice,Reservation } from '@/types/reservation';
-import { Room,ROOM_TYPE_LABELS } from '@/types/room';
+import { PaymentInvoice, Reservation } from '@/types/reservation';
+import { Room, ROOM_TYPE_LABELS } from '@/types/room';
 import { formatRupiah } from '@/data/rooms';
 import {
-submitPaymentConfirmationAction,
+  submitPaymentConfirmationAction,
 } from '@/actions/payments';
 import {
-KosOmiPaymentSelector
+  KosOmiPaymentSelector
 } from '@/components/payment/KosOmiPaymentMethods';
 import dynamic from 'next/dynamic';
 import {
-ShieldCheck,
-CreditCard,
-Clock,
-CheckCircle2,
-AlertCircle,
-XCircle,ArrowLeft,
-BedDouble,Lock,Receipt
+  ShieldCheck,
+  CreditCard,
+  Clock,
+  CheckCircle2,
+  AlertCircle,
+  XCircle, ArrowLeft,
+  BedDouble, Lock, Receipt
 } from 'lucide-react';
 
 // Dynamic import untuk modal pembayaran Midtrans Snap (Task 3.6 Performa & Optimasi)
@@ -97,13 +97,12 @@ export const PaymentInvoiceClient: React.FC<PaymentInvoiceClientProps> = ({
                 {invoice.invoiceCode}
               </span>
               <span
-                className={`font-bold px-2.5 py-0.5 rounded text-xs ${
-                  isPaid
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : isExpired
+                className={`font-bold px-2.5 py-0.5 rounded text-xs ${isPaid
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : isExpired
                     ? 'bg-rose-50 text-rose-700 border border-rose-200'
                     : 'bg-amber-50 text-amber-700 border border-amber-200'
-                }`}
+                  }`}
               >
                 {isPaid ? 'Lunas Terverifikasi' : isExpired ? 'Kedaluwarsa' : 'Menunggu Pembayaran'}
               </span>
@@ -340,8 +339,8 @@ export const PaymentInvoiceClient: React.FC<PaymentInvoiceClientProps> = ({
                       {isPayingDirect
                         ? 'Mengirim Konfirmasi...'
                         : invoice.status === 'PENDING'
-                        ? 'Kirim Ulang Konfirmasi Transfer'
-                        : 'Konfirmasi Transfer Bank BRI'}
+                          ? 'Kirim Ulang Konfirmasi Transfer'
+                          : 'Konfirmasi Transfer Bank BRI'}
                     </span>
                   </button>
 
