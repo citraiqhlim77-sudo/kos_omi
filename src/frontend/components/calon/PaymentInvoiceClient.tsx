@@ -312,6 +312,7 @@ export const PaymentInvoiceClient: React.FC<PaymentInvoiceClientProps> = ({
                   showProofUpload
                   proofUrl={transferProofUrl}
                   onProofChange={setTransferProofUrl}
+                  onOpenMidtrans={() => setIsPaymentModalOpen(true)}
                 />
 
                 {paymentError && (

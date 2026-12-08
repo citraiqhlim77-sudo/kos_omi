@@ -397,6 +397,10 @@ export const CalonDashboardClient: React.FC<CalonDashboardClientProps> = ({
                     showProofUpload
                     proofUrl={transferProofUrl}
                     onProofChange={setTransferProofUrl}
+                    onOpenMidtrans={() => {
+                      setSelectedInvoice(current.payment || null);
+                      setIsPaymentModalOpen(true);
+                    }}
                   />
                 </div>
 
