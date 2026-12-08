@@ -12,13 +12,7 @@ import {
   cancelReservationByCalonAction,
   fetchMyReservationsAction,
 } from '@/actions/reservations';
-import {
-  submitPaymentConfirmationAction,
-} from '@/actions/payments';
 import { getClientSession, setClientSession } from '@/lib/auth-client';
-import {
-  KosOmiPaymentSelector
-} from '@/components/payment/KosOmiPaymentMethods';
 import { useRouter } from 'next/navigation';
 import {
   Clock, CreditCard,
@@ -29,7 +23,7 @@ import {
   User,
   ArrowRight,
   ExternalLink,
-  Phone, XCircle
+  Phone, XCircle, ShieldCheck
 } from 'lucide-react';
 
 // Dynamic import untuk modal pembayaran Midtrans Snap (Task 3.6 Performa & Optimasi)
@@ -60,10 +54,7 @@ export const CalonDashboardClient: React.FC<CalonDashboardClientProps> = ({
   const [selectedInvoice, setSelectedInvoice] = useState<PaymentInvoice | null>(
     initialReservations[0]?.payment || null
   );
-  const [selectedMethod, setSelectedMethod] = useState<string>('bri');
-  const [transferProofUrl, setTransferProofUrl] = useState<string>('');
   const [paymentError, setPaymentError] = useState<string | null>(null);
-  const [isPayingDirect, setIsPayingDirect] = useState(false);
   const [isCancellingModalOpen, setIsCancellingModalOpen] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
@@ -92,33 +83,6 @@ export const CalonDashboardClient: React.FC<CalonDashboardClientProps> = ({
       }
     }
   }, [currentEmail, currentUserName, initialReservations.length]);
-
-  const handleDirectPay = async (invoiceCode: string) => {
-    setPaymentError(null);
-    setIsPayingDirect(true);
-    setFeedbackMessage(null);
-    const result = await submitPaymentConfirmationAction(
-      invoiceCode,
-      selectedMethod,
-      transferProofUrl || undefined
-    );
-    setIsPayingDirect(false);
-    if (result.success) {
-      setFeedbackMessage(result.message);
-      if (result.reservation) {
-        setReservations((prev) =>
-          prev.map((r) => (r.code === result.reservation!.code ? result.reservation! : r))
-        );
-        setActiveReservation(result.reservation);
-      }
-      if (result.payment) {
-        setSelectedInvoice(result.payment);
-      }
-      router.refresh();
-    } else {
-      setPaymentError(result.message || 'Gagal mengirim konfirmasi pembayaran.');
-    }
-  };
 
   const handleCancelReservation = async (resCode: string) => {
     setIsCancelling(true);
@@ -357,7 +321,7 @@ export const CalonDashboardClient: React.FC<CalonDashboardClientProps> = ({
                       </span>
                     </div>
                     <p className="text-xs text-sky-800 max-w-2xl">
-                      Transfer sesuai nominal ke rekening <strong>Bank BRI</strong> Kos Omi, lalu klik tombol konfirmasi di bawah.
+                      Lakukan pembayaran otomatis melalui <strong>Midtrans (Bank BRI Virtual Account &amp; QRIS)</strong>. Begitu pembayaran selesai, status reservasi langsung berubah menjadi <strong>Lunas</strong>.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -370,38 +334,24 @@ export const CalonDashboardClient: React.FC<CalonDashboardClientProps> = ({
                   </div>
                 </div>
 
-                {/* Status apabila sudah kirim konfirmasi transfer namun menunggu validasi Pengelola */}
-                {current.payment.status === 'PENDING' && (
-                  <div className="p-4 rounded-xl bg-amber-50 border-2 border-amber-300 text-amber-950 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs sm:text-sm font-extrabold flex items-center gap-2 text-amber-900">
-                        <Clock size={16} className="text-amber-600 animate-pulse" />
-                        <span>Status Pembayaran: MENUNGGU VALIDASI PENGELOLA KOS</span>
-                      </span>
-                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded bg-amber-200/80 text-amber-900">
-                        Metode: {current.payment.paymentMethod}
-                      </span>
-                    </div>
-                    <p className="text-xs text-amber-900 leading-relaxed">
-                      Konfirmasi pembayaran sebesar <strong>{formatRupiah(current.totalInitialPayment)}</strong> telah diterima. Status akan berubah menjadi <strong>Lunas</strong> setelah Pengelola memverifikasi mutasi rekening BRI.
-                    </p>
+                {/* Info Saluran Midtrans (BRI VA & QRIS) */}
+                <div className="bg-white p-4 sm:p-5 rounded-xl border border-zinc-200 space-y-2.5">
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-zinc-900">
+                    <ShieldCheck size={16} className="text-emerald-600 shrink-0" />
+                    <span>Saluran Pembayaran Resmi Midtrans Kos Omi</span>
                   </div>
-                )}
-
-                {/* Pilihan Langsung QRIS, DANA & Transfer Bank */}
-                <div className="bg-white p-4 sm:p-5 rounded-xl border border-zinc-200">
-                  <KosOmiPaymentSelector
-                    selectedMethod={selectedMethod}
-                    onSelectMethod={setSelectedMethod}
-                    amountFormatted={formatRupiah(current.totalInitialPayment)}
-                    showProofUpload
-                    proofUrl={transferProofUrl}
-                    onProofChange={setTransferProofUrl}
-                    onOpenMidtrans={() => {
-                      setSelectedInvoice(current.payment || null);
-                      setIsPaymentModalOpen(true);
-                    }}
-                  />
+                  <p className="text-xs text-zinc-600 leading-relaxed">
+                    Klik tombol di bawah untuk memunculkan <strong>Nomor Virtual Account Bank BRI</strong> atau{' '}
+                    <strong>Kode QRIS resmi dari Midtrans</strong>. Pembayaran terverifikasi otomatis oleh sistem tanpa perlu kirim bukti transfer manual.
+                  </p>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[11px] font-bold text-blue-800">
+                      Bank BRI Virtual Account · Aktif
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800">
+                      QRIS Midtrans · Aktif
+                    </span>
+                  </div>
                 </div>
 
                 {paymentError && (
@@ -411,37 +361,18 @@ export const CalonDashboardClient: React.FC<CalonDashboardClientProps> = ({
                   </div>
                 )}
 
-                {/* Tombol Aksi Utama Konfirmasi Transfer BRI & Midtrans */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    disabled={isPayingDirect}
-                    onClick={() => handleDirectPay(current.payment!.invoiceCode)}
-                    className="w-full inline-flex items-center justify-center gap-2 bg-[hsl(186,72%,24%)] hover:bg-[hsl(186,74%,18%)] disabled:opacity-50 text-white font-extrabold text-sm px-6 py-3.5 rounded-xl transition-all cursor-pointer"
-                  >
-                    <CheckCircle2 size={18} />
-                    <span>
-                      {isPayingDirect
-                        ? 'Mengirim Konfirmasi...'
-                        : current.payment.status === 'PENDING'
-                          ? 'Kirim Ulang Konfirmasi Transfer BRI'
-                          : 'Konfirmasi Sudah Transfer Bank BRI'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={isPayingDirect}
-                    onClick={() => {
-                      setSelectedInvoice(current.payment || null);
-                      setIsPaymentModalOpen(true);
-                    }}
-                    className="w-full inline-flex items-center justify-center gap-2 bg-sky-50 hover:bg-sky-100 border border-sky-300 disabled:opacity-50 text-sky-900 font-extrabold text-sm px-6 py-3.5 rounded-xl transition-all cursor-pointer"
-                  >
-                    <CreditCard size={18} className="text-sky-700" />
-                    <span>Bayar Otomatis via Midtrans</span>
-                  </button>
-                </div>
+                {/* Tombol Aksi Utama Midtrans */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedInvoice(current.payment || null);
+                    setIsPaymentModalOpen(true);
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 bg-[hsl(186,72%,24%)] hover:bg-[hsl(186,74%,18%)] text-white font-extrabold text-sm px-6 py-3.5 rounded-xl transition-all cursor-pointer"
+                >
+                  <CreditCard size={18} />
+                  <span>Bayar Sekarang via Midtrans (BRI VA &amp; QRIS)</span>
+                </button>
               </div>
             )}
 

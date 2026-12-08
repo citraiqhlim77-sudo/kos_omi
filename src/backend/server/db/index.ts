@@ -1125,6 +1125,37 @@ export async function dbProcessMidtransWebhookResult(
     );
 
     if (billIdx === -1) {
+      // 2c. Cek apakah order_id adalah Donasi / Iuran Duka Cita (DON-...)
+      if (normalizedOrderId.startsWith('DON-')) {
+        const isDonationSettlement =
+          input.transactionStatus === 'settlement' ||
+          (input.transactionStatus === 'capture' && input.fraudStatus === 'accept');
+
+        if (isDonationSettlement) {
+          const { settleSocialDonationByOrderId } = await import('@/actions/rent-schedule');
+          const settled = await settleSocialDonationByOrderId(
+            normalizedOrderId,
+            input.paymentType,
+            input.transactionId
+          );
+          if (settled.success) {
+            if (input.transactionId) {
+              processedMidtransTransactionIds.add(input.transactionId);
+            }
+            return {
+              success: true,
+              message: settled.message,
+              status: 'SETTLEMENT',
+            };
+          }
+        }
+        return {
+          success: true,
+          message: `Status donasi ${normalizedOrderId} di Midtrans: ${input.transactionStatus}`,
+          status: 'PENDING',
+        };
+      }
+
       return {
         success: false,
         message: `Invoice dengan order_id ${input.orderId} tidak ditemukan di database server.`,

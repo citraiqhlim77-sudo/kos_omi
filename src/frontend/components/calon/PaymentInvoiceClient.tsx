@@ -2,16 +2,9 @@
 
 import React, { useState } from 'react';
 import NextLink from 'next/link';
-import { useRouter } from 'next/navigation';
 import { PaymentInvoice, Reservation } from '@/types/reservation';
 import { Room, ROOM_TYPE_LABELS } from '@/types/room';
 import { formatRupiah } from '@/data/rooms';
-import {
-  submitPaymentConfirmationAction,
-} from '@/actions/payments';
-import {
-  KosOmiPaymentSelector
-} from '@/components/payment/KosOmiPaymentMethods';
 import dynamic from 'next/dynamic';
 import {
   ShieldCheck,
@@ -40,33 +33,8 @@ export const PaymentInvoiceClient: React.FC<PaymentInvoiceClientProps> = ({
   reservation,
   room,
 }) => {
-  const router = useRouter();
   const [invoice, setInvoice] = useState<PaymentInvoice>(initialInvoice);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
-  const [selectedMethod, setSelectedMethod] = useState<string>('bri');
-  const [transferProofUrl, setTransferProofUrl] = useState<string>('');
-  const [paymentError, setPaymentError] = useState<string | null>(null);
-  const [isPayingDirect, setIsPayingDirect] = useState(false);
-  const [payFeedback, setPayFeedback] = useState<string | null>(null);
-
-  const handleDirectPay = async () => {
-    setPaymentError(null);
-    setIsPayingDirect(true);
-    setPayFeedback(null);
-    const res = await submitPaymentConfirmationAction(
-      invoice.invoiceCode,
-      selectedMethod,
-      transferProofUrl || undefined
-    );
-    setIsPayingDirect(false);
-    if (res.success && res.payment) {
-      setInvoice(res.payment);
-      setPayFeedback(res.message);
-      router.refresh();
-    } else {
-      setPaymentError(res.message || 'Gagal mengirim konfirmasi pembayaran.');
-    }
-  };
 
   const status = invoice.status;
   const isUnpaid = status === 'UNPAID' || status === 'PENDING';
@@ -293,68 +261,37 @@ export const PaymentInvoiceClient: React.FC<PaymentInvoiceClientProps> = ({
               </div>
             </div>
 
-            {/* Pilihan Pembayaran */}
+            {/* Pembayaran Otomatis Midtrans */}
             {isUnpaid && (
               <div className="pt-4 border-t border-zinc-200 space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-heading font-extrabold text-zinc-900">
-                    Pembayaran via Transfer Bank BRI
+                    Pembayaran Otomatis via Midtrans
                   </h3>
                   <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded border border-emerald-200">
-                    Verifikasi Pengelola
+                    BRI VA &amp; QRIS · Otomatis
                   </span>
                 </div>
 
-                <KosOmiPaymentSelector
-                  selectedMethod={selectedMethod}
-                  onSelectMethod={setSelectedMethod}
-                  amountFormatted={formatRupiah(invoice.amount)}
-                  showProofUpload
-                  proofUrl={transferProofUrl}
-                  onProofChange={setTransferProofUrl}
-                  onOpenMidtrans={() => setIsPaymentModalOpen(true)}
-                />
-
-                {paymentError && (
-                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                    <span>{paymentError}</span>
+                <div className="p-4 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-950 space-y-1.5">
+                  <div className="font-bold text-sky-900 flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-sky-700 shrink-0" />
+                    <span>Bank BRI Virtual Account &amp; QRIS Resmi Midtrans</span>
                   </div>
-                )}
-
-                {payFeedback && (
-                  <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-bold">
-                    {payFeedback}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    disabled={isPayingDirect}
-                    onClick={handleDirectPay}
-                    className="w-full flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl font-bold text-sm text-white bg-[hsl(186,72%,24%)] hover:bg-[hsl(186,74%,18%)] transition-all cursor-pointer"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>
-                      {isPayingDirect
-                        ? 'Mengirim Konfirmasi...'
-                        : invoice.status === 'PENDING'
-                          ? 'Kirim Ulang Konfirmasi Transfer'
-                          : 'Konfirmasi Transfer Bank BRI'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={isPayingDirect}
-                    onClick={() => setIsPaymentModalOpen(true)}
-                    className="w-full flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl font-bold text-sm text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-300 transition-all cursor-pointer"
-                  >
-                    <CreditCard className="w-4 h-4 text-sky-700" />
-                    <span>Bayar Otomatis via Midtrans</span>
-                  </button>
+                  <p className="text-sky-900 leading-relaxed">
+                    Klik tombol di bawah untuk memunculkan <strong>Nomor Virtual Account Bank BRI</strong> atau{' '}
+                    <strong>Kode QRIS resmi dari Midtrans</strong>. Status tagihan otomatis menjadi Lunas begitu pembayaran selesai.
+                  </p>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsPaymentModalOpen(true)}
+                  className="w-full flex items-center justify-center gap-2 py-3.5 px-5 rounded-xl font-bold text-sm text-white bg-[hsl(186,72%,24%)] hover:bg-[hsl(186,74%,18%)] transition-all cursor-pointer"
+                >
+                  <CreditCard className="w-4 h-4" />
+                  <span>Bayar Sekarang via Midtrans (BRI VA &amp; QRIS)</span>
+                </button>
               </div>
             )}
           </div>
@@ -379,30 +316,17 @@ export const PaymentInvoiceClient: React.FC<PaymentInvoiceClientProps> = ({
               <div className="space-y-3">
                 <button
                   type="button"
-                  disabled={isPayingDirect}
-                  onClick={handleDirectPay}
-                  className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-xs sm:text-sm text-white bg-[hsl(186,72%,24%)] hover:bg-[hsl(186,74%,18%)] disabled:opacity-50 transition-all cursor-pointer"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>
-                    {isPayingDirect ? 'Mengirim...' : 'Konfirmasi Transfer BRI'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={isPayingDirect}
                   onClick={() => setIsPaymentModalOpen(true)}
-                  className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-xs sm:text-sm text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-300 disabled:opacity-50 transition-all cursor-pointer"
+                  className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-xs sm:text-sm text-white bg-[hsl(186,72%,24%)] hover:bg-[hsl(186,74%,18%)] transition-all cursor-pointer"
                 >
-                  <CreditCard className="w-4 h-4 text-sky-700" />
-                  <span>Bayar Otomatis via Midtrans</span>
+                  <CreditCard className="w-4 h-4" />
+                  <span>Bayar via Midtrans (BRI VA &amp; QRIS)</span>
                 </button>
 
                 <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 flex items-center gap-2.5 text-xs text-blue-900">
                   <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
                   <span className="font-semibold">
-                    Pembayaran via Transfer Bank BRI
+                    Otomatis via Midtrans (BRI VA &amp; QRIS)
                   </span>
                 </div>
               </div>

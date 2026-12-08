@@ -61,7 +61,7 @@ export interface SocialDonationRecord {
   donorName: string;
   roomCode: string;
   amount: number;
-  method: 'TUNAI' | 'TRANSFER' | 'DANA';
+  method: 'TUNAI' | 'TRANSFER' | 'DANA' | 'MIDTRANS_BRI_VA' | 'MIDTRANS_QRIS';
   notes: string;
   date: string; // YYYY-MM-DD
   createdAt: string;
@@ -74,6 +74,20 @@ interface RentMetaStore {
 
 const EXTENSIONS_SETTING_KEY = 'room_rent_meta_json';
 const DONATIONS_SETTING_KEY = 'social_donations_json';
+const PENDING_DONATIONS_SETTING_KEY = 'social_donations_pending_json';
+
+export interface PendingSocialDonation {
+  orderId: string;
+  title: string;
+  userId: string;
+  donorName: string;
+  donorEmail: string;
+  donorPhone: string;
+  roomCode: string;
+  amount: number;
+  notes: string;
+  createdAt: string;
+}
 
 declare global {
   // eslint-disable-next-line no-var
@@ -574,7 +588,7 @@ export async function addSocialDonationAction(input: {
   donorName: string;
   roomCode: string;
   amount: number;
-  method: 'TUNAI' | 'TRANSFER' | 'DANA';
+  method: 'TUNAI' | 'TRANSFER' | 'DANA' | 'MIDTRANS_BRI_VA' | 'MIDTRANS_QRIS';
   notes?: string;
   date?: string;
 }): Promise<{ success: boolean; message: string; record?: SocialDonationRecord }> {
@@ -875,4 +889,250 @@ export async function submitPenghuniSocialDonationAction(input: {
     message: `Terima kasih! Sumbangan seikhlasnya sebesar Rp ${amount.toLocaleString('id-ID')} telah otomatis tercatat di bagian Keuangan.`,
     record,
   };
+}
+
+/**
+ * 9. Membuat sesi Midtrans Snap (Bank BRI VA & QRIS) untuk Donasi / Iuran Duka Cita Penghuni
+ */
+export async function createSnapForSocialDonationAction(input: {
+  title: string;
+  amount: number;
+  notes?: string;
+}): Promise<{
+  success: boolean;
+  message: string;
+  orderId?: string;
+  snapToken?: string;
+  redirectUrl?: string;
+}> {
+  const user = await requireRole(['PENGHUNI']);
+  const amount = Math.round(Number(input.amount));
+  if (Number.isNaN(amount) || amount < 1000) {
+    return {
+      success: false,
+      message: 'Nominal sumbangan seikhlasnya minimal Rp 1.000.',
+    };
+  }
+
+  const store = await ensurePostgresHydrated();
+  const myTenancy = store.tenancies.find(
+    (t) => t.userEmail.toLowerCase().trim() === user.email.toLowerCase().trim() && t.status === 'AKTIF'
+  );
+  const roomCode = myTenancy?.roomCode || '-';
+  const cleanTitle = (input.title || 'Iuran Duka Cita').trim();
+  const orderId = `DON-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+  try {
+    const { paymentGateway } = await import('@/lib/payment/gateway');
+    const snap = await paymentGateway.createSnapTransaction({
+      orderId,
+      grossAmount: amount,
+      customerDetails: {
+        firstName: user.name || 'Penghuni Kos Omi',
+        email: user.email || 'penghuni@kosomi.id',
+        phone: user.phone || '081374329562',
+      },
+      itemDetails: [
+        {
+          id: orderId,
+          price: amount,
+          quantity: 1,
+          name: `Donasi: ${cleanTitle}`.slice(0, 50),
+        },
+      ],
+    });
+
+    const pendingList = await readSettingJson<PendingSocialDonation[]>(
+      PENDING_DONATIONS_SETTING_KEY,
+      []
+    );
+    const draft: PendingSocialDonation = {
+      orderId,
+      title: cleanTitle,
+      userId: user.id,
+      donorName: user.name,
+      donorEmail: user.email,
+      donorPhone: user.phone || '-',
+      roomCode,
+      amount,
+      notes: (input.notes || 'Donasi sukarela via Midtrans').trim(),
+      createdAt: new Date().toISOString(),
+    };
+    await writeSettingJson(
+      PENDING_DONATIONS_SETTING_KEY,
+      [draft, ...(Array.isArray(pendingList) ? pendingList : [])].slice(0, 100)
+    );
+
+    return {
+      success: true,
+      message: 'Sesi pembayaran donasi Midtrans siap digunakan.',
+      orderId,
+      snapToken: snap.token,
+      redirectUrl: snap.redirectUrl,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err?.message || 'Gagal menyiapkan sesi Midtrans untuk donasi.',
+    };
+  }
+}
+
+/**
+ * Mencatat donasi sosial yang sudah lunas dari Midtrans (dipanggil oleh Webhook maupun Verifikasi Core API)
+ */
+export async function settleSocialDonationByOrderId(
+  orderId: string,
+  paymentType?: string,
+  midtransTransactionId?: string
+): Promise<{ success: boolean; message: string; record?: SocialDonationRecord }> {
+  const normalizedOrderId = orderId.trim().toUpperCase();
+  const existingDonations = await fetchSocialDonationsAction();
+  const alreadyRecorded = existingDonations.find(
+    (d) => d.id.toUpperCase() === normalizedOrderId
+  );
+  if (alreadyRecorded) {
+    return {
+      success: true,
+      message: `Donasi ${normalizedOrderId} sudah tercatat lunas sebelumnya.`,
+      record: alreadyRecorded,
+    };
+  }
+
+  const pendingList = await readSettingJson<PendingSocialDonation[]>(
+    PENDING_DONATIONS_SETTING_KEY,
+    []
+  );
+  const safePending = Array.isArray(pendingList) ? pendingList : [];
+  const draft = safePending.find((p) => p.orderId.toUpperCase() === normalizedOrderId);
+
+  if (!draft) {
+    return {
+      success: false,
+      message: `Data donasi ${orderId} tidak ditemukan.`,
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const isQris = (paymentType || '').toLowerCase() === 'qris';
+  const methodTag: SocialDonationRecord['method'] = isQris ? 'MIDTRANS_QRIS' : 'MIDTRANS_BRI_VA';
+
+  const record: SocialDonationRecord = {
+    id: draft.orderId,
+    title: draft.title,
+    donorName: draft.donorName,
+    roomCode: draft.roomCode,
+    amount: draft.amount,
+    method: methodTag,
+    notes: `${draft.notes} (${isQris ? 'QRIS Midtrans' : 'BRI VA Midtrans'})`,
+    date: nowIso.slice(0, 10),
+    createdAt: nowIso,
+  };
+
+  const nextDonations = [record, ...existingDonations];
+  global.__kosOmiSocialDonationsCache = nextDonations;
+  await writeSettingJson(DONATIONS_SETTING_KEY, nextDonations);
+  await writeSettingJson(
+    PENDING_DONATIONS_SETTING_KEY,
+    safePending.filter((p) => p.orderId.toUpperCase() !== normalizedOrderId)
+  );
+
+  const store = await ensurePostgresHydrated();
+  store.transactions.unshift({
+    id: `tx-don-${Date.now()}`,
+    orderId: draft.orderId,
+    invoiceNumber: draft.orderId,
+    midtransTransactionId: midtransTransactionId || `mid-${Date.now()}`,
+    userName: draft.donorName,
+    userPhone: draft.donorPhone || '-',
+    userEmail: draft.donorEmail,
+    roomCode: draft.roomCode,
+    category: 'DEPOSIT',
+    paymentType: isQris ? 'qris' : 'bank_transfer',
+    bank: isQris ? undefined : 'bri',
+    grossAmount: draft.amount,
+    transactionStatus: 'settlement',
+    fraudStatus: 'accept',
+    settlementTime: nowIso,
+    createdAt: nowIso,
+  });
+
+  store.notificationLogs.unshift({
+    id: `ntf-don-${Date.now()}`,
+    recipient: '+62 813-7432-9562',
+    recipientName: `Donasi Midtrans Rp ${draft.amount.toLocaleString('id-ID')} (${draft.donorName} · Kamar ${draft.roomCode})`,
+    channel: 'WHATSAPP',
+    template: `iuran_duka_cita_midtrans_kamar_${draft.roomCode}`,
+    status: 'SENT',
+    attempts: 1,
+    sentAt: nowIso,
+    createdAt: nowIso,
+  });
+  savePersistentStore(store);
+  await flushPostgresSync();
+
+  await createAuditLog({
+    userId: draft.userId,
+    actorName: draft.donorName,
+    actorRole: 'PENGHUNI',
+    action: 'PENGHUNI_SOCIAL_DONATION_MIDTRANS',
+    category: 'payments',
+    entityId: record.id,
+    description: `Donasi sukarela Rp ${draft.amount.toLocaleString('id-ID')} terverifikasi LUNAS via Midtrans (${isQris ? 'QRIS' : 'BRI VA'})`,
+    meta: { title: record.title, amount: record.amount, roomCode: record.roomCode, paymentType },
+  });
+
+  revalidatePath('/keuangan/transaksi');
+  revalidatePath('/penghuni/dashboard');
+  revalidatePath('/admin/log-aktivitas');
+
+  return {
+    success: true,
+    message: `Terima kasih! Donasi Rp ${draft.amount.toLocaleString('id-ID')} berhasil terverifikasi LUNAS via Midtrans dan otomatis tercatat di Keuangan.`,
+    record,
+  };
+}
+
+/**
+ * 10. Cek status pembayaran Donasi langsung ke Midtrans Core API
+ */
+export async function verifySocialDonationMidtransAction(orderId: string): Promise<{
+  success: boolean;
+  isPaid: boolean;
+  message: string;
+  record?: SocialDonationRecord;
+}> {
+  const normalized = orderId.trim().toUpperCase();
+  try {
+    const { paymentGateway } = await import('@/lib/payment/gateway');
+    const statusRes = await paymentGateway.getTransactionStatus(normalized);
+    if (
+      statusRes &&
+      (statusRes.transactionStatus === 'settlement' ||
+        (statusRes.transactionStatus === 'capture' && statusRes.fraudStatus === 'accept'))
+    ) {
+      const settled = await settleSocialDonationByOrderId(
+        normalized,
+        statusRes.paymentType
+      );
+      return {
+        success: settled.success,
+        isPaid: settled.success,
+        message: settled.message,
+        record: settled.record,
+      };
+    }
+    return {
+      success: true,
+      isPaid: false,
+      message:
+        'Pembayaran donasi di Midtrans belum berstatus lunas. Selesaikan di Simulator Midtrans lalu klik "Cek Status Donasi".',
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      isPaid: false,
+      message: err?.message || 'Gagal memeriksa status donasi di Midtrans.',
+    };
+  }
 }
