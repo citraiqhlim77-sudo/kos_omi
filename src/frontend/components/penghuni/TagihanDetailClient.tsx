@@ -4,8 +4,11 @@ import React,{ useState } from 'react';
 import NextLink from 'next/link';
 import { MonthlyBill,TenantProfile } from '@/types/billing';
 import { formatRupiah } from '@/data/rooms';
-import { payMonthlyBillAction } from '@/actions/billing';
-import { KosOmiPaymentSelector } from '@/components/payment/KosOmiPaymentMethods';
+import {
+  createSnapForMonthlyBillAction,
+  verifyMonthlyBillMidtransAction,
+} from '@/actions/billing';
+import { loadSnapScript, triggerSnapPayment } from '@/lib/payment/snap-client';
 import {
 Printer,
 ArrowLeft,
@@ -26,9 +29,9 @@ export const TagihanDetailClient: React.FC<TagihanDetailClientProps> = ({
 }) => {
   const [bill, setBill] = useState<MonthlyBill>(initialBill);
   const [isPayModalOpen, setIsPayModalOpen] = useState(false);
-  const [selectedMethod, setSelectedMethod] = useState<string>('bri');
-  const [, setIsPaymentValid] = useState<boolean>(false);
   const [payError, setPayError] = useState<string | null>(null);
+  const [midtransNotice, setMidtransNotice] = useState<string | null>(null);
+  const [midtransRedirectUrl, setMidtransRedirectUrl] = useState<string | null>(null);
   const [isPaying, setIsPaying] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -38,19 +41,73 @@ export const TagihanDetailClient: React.FC<TagihanDetailClientProps> = ({
     window.print();
   };
 
-  const handlePaySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const openPayModal = () => {
+    setPayError(null);
+    setMidtransNotice(null);
+    setMidtransRedirectUrl(null);
+    setIsPayModalOpen(true);
+    loadSnapScript();
+  };
+
+  const handleMidtransPay = async () => {
+    setPayError(null);
+    setMidtransNotice(null);
+    setIsPaying(true);
+    try {
+      const snapRes = await createSnapForMonthlyBillAction(bill.invoiceCode);
+      if (!snapRes.success || !snapRes.snapToken) {
+        setPayError(snapRes.message || 'Gagal menyiapkan Midtrans Snap.');
+        return;
+      }
+      if (snapRes.redirectUrl && snapRes.redirectUrl.startsWith('http')) {
+        setMidtransRedirectUrl(snapRes.redirectUrl);
+      }
+      const opened = await triggerSnapPayment(snapRes.snapToken, {
+        onSuccess: async () => {
+          const check = await verifyMonthlyBillMidtransAction(bill.invoiceCode);
+          if (check.isPaid && check.bill) {
+            setBill(check.bill);
+            setIsPayModalOpen(false);
+            setToastMessage(`Tagihan ${check.bill.invoiceCode} berhasil dibayar LUNAS via Midtrans!`);
+            setTimeout(() => setToastMessage(null), 6000);
+          }
+        },
+        onPending: () => {
+          setMidtransNotice(
+            'Nomor Virtual Account Bank BRI / QRIS Midtrans telah dibuat. Selesaikan di Simulator Midtrans lalu klik "Cek Status Midtrans".'
+          );
+        },
+        onError: () => {
+          setPayError('Popup Midtrans mengalami kendala. Gunakan tombol buka halaman Midtrans di tab baru.');
+        },
+        onClose: () => {
+          setMidtransNotice('Jendela Midtrans ditutup. Jika sudah bayar di Simulator, klik "Cek Status Midtrans".');
+        },
+      });
+      if (!opened && snapRes.redirectUrl && snapRes.redirectUrl.startsWith('http')) {
+        window.open(snapRes.redirectUrl, '_blank', 'noopener,noreferrer');
+      }
+    } finally {
+      setIsPaying(false);
+    }
+  };
+
+  const handleCheckMidtransStatus = async () => {
     setPayError(null);
     setIsPaying(true);
-    const res = await payMonthlyBillAction(bill.invoiceCode, selectedMethod);
-
-    if (res.success && res.bill) {
-      setBill(res.bill);
-      setIsPayModalOpen(false);
-      setToastMessage(`Tagihan sewa ${res.bill.periodMonth} berhasil dilunasi via ${selectedMethod}!`);
-      setTimeout(() => setToastMessage(null), 5000);
+    try {
+      const check = await verifyMonthlyBillMidtransAction(bill.invoiceCode);
+      if (check.isPaid && check.bill) {
+        setBill(check.bill);
+        setIsPayModalOpen(false);
+        setToastMessage(`Tagihan ${check.bill.invoiceCode} berhasil terverifikasi LUNAS via Midtrans!`);
+        setTimeout(() => setToastMessage(null), 6000);
+      } else {
+        setMidtransNotice(check.message);
+      }
+    } finally {
+      setIsPaying(false);
     }
-    setIsPaying(false);
   };
 
   return (
@@ -85,7 +142,7 @@ export const TagihanDetailClient: React.FC<TagihanDetailClientProps> = ({
           {!isPaid && (
             <button
               type="button"
-              onClick={() => setIsPayModalOpen(true)}
+              onClick={openPayModal}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[hsl(186,72%,24%)] hover:bg-[hsl(186,74%,18%)] text-white text-xs font-bold transition-colors cursor-pointer"
             >
               <CreditCard className="w-4 h-4" />
@@ -215,7 +272,7 @@ export const TagihanDetailClient: React.FC<TagihanDetailClientProps> = ({
           <div className="space-y-1">
             <h3 className="font-bold text-zinc-800">Saluran Pembayaran Resmi Kos Omi (Midtrans):</h3>
             <p className="leading-relaxed text-[11px]">
-              • Pembayaran otomatis via Transfer Bank / Virtual Account (BCA, BRI, BNI, Mandiri, Permata), QRIS, serta E-Wallet (DANA: 082246424353, GoPay, ShopeePay) melalui Midtrans.
+              • Pembayaran otomatis via Bank BRI Virtual Account &amp; QRIS resmi melalui Midtrans.
             </p>
           </div>
           <div className="sm:text-right space-y-1">
@@ -250,7 +307,7 @@ export const TagihanDetailClient: React.FC<TagihanDetailClientProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handlePaySubmit} className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+            <div className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
               <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between">
                 <div>
                   <span className="text-xs text-zinc-500 block">Periode Tagihan</span>
@@ -266,12 +323,16 @@ export const TagihanDetailClient: React.FC<TagihanDetailClientProps> = ({
                 </div>
               </div>
 
-              <KosOmiPaymentSelector
-                selectedMethod={selectedMethod}
-                onSelectMethod={setSelectedMethod}
-                amountFormatted={formatRupiah(bill.totalAmount)}
-                onValidationChange={setIsPaymentValid}
-              />
+              <div className="p-4 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-950 space-y-1.5">
+                <div className="font-bold text-sky-900 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-sky-700 shrink-0" />
+                  <span>Pembayaran Otomatis Midtrans (Bank BRI &amp; QRIS)</span>
+                </div>
+                <p className="text-sky-900 leading-relaxed">
+                  Klik tombol di bawah untuk memunculkan <strong>Nomor Virtual Account Bank BRI</strong> atau{' '}
+                  <strong>Kode QRIS resmi dari Midtrans</strong>. Begitu pembayaran selesai, Midtrans otomatis mengirim notifikasi lunas ke sistem Kos Omi.
+                </p>
+              </div>
 
               {payError && (
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
@@ -279,29 +340,71 @@ export const TagihanDetailClient: React.FC<TagihanDetailClientProps> = ({
                 </div>
               )}
 
-              <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-100 flex items-center gap-2 text-xs text-zinc-600">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Pembayaran tercatat otomatis pada riwayat tagihan penghuni & keuangan Kos Omi.</span>
-              </div>
+              {midtransNotice && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold space-y-2">
+                  <p>{midtransNotice}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={handleCheckMidtransStatus}
+                      disabled={isPaying}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      Cek Status Midtrans
+                    </button>
+                    <a
+                      href="https://simulator.sandbox.midtrans.com"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 text-[11px] font-bold"
+                    >
+                      Buka Simulator Midtrans
+                    </a>
+                    {midtransRedirectUrl && (
+                      <a
+                        href={midtransRedirectUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 rounded-lg bg-sky-50 border border-sky-300 text-sky-900 text-[11px] font-bold"
+                      >
+                        Buka Halaman Midtrans
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
 
-              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-zinc-100">
+              <div className="space-y-2.5 pt-2 border-t border-zinc-100">
                 <button
                   type="button"
-                  onClick={() => setIsPayModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-zinc-300 text-xs font-bold text-zinc-700 hover:bg-zinc-50"
+                  onClick={handleMidtransPay}
                   disabled={isPaying}
+                  className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm text-white bg-[hsl(186,72%,24%)] hover:bg-[hsl(186,74%,18%)] transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  Batal
+                  <CreditCard className="w-4 h-4" />
+                  <span>{isPaying ? 'Membuka Midtrans...' : 'Bayar via Midtrans (BRI VA & QRIS)'}</span>
                 </button>
-                <button
-                  type="submit"
-                  disabled={isPaying}
-                  className="px-6 py-2.5 rounded-xl font-bold text-xs text-white bg-[hsl(186,72%,24%)] hover:bg-[hsl(186,74%,18%)] transition-colors cursor-pointer"
-                >
-                  {isPaying ? 'Memproses Pelunasan...' : `Konfirmasi Pelunasan (${selectedMethod})`}
-                </button>
+
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCheckMidtransStatus}
+                    disabled={isPaying}
+                    className="flex-1 px-4 py-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-xs font-bold text-emerald-800 cursor-pointer"
+                  >
+                    Cek Status Lunas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsPayModalOpen(false)}
+                    className="px-4 py-2 rounded-xl border border-zinc-300 text-xs font-bold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+                    disabled={isPaying}
+                  >
+                    Tutup
+                  </button>
+                </div>
               </div>
-            </form>
+            </div>
           </div>
         </div>
       )}

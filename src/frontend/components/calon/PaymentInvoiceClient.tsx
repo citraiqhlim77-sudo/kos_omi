@@ -450,14 +450,14 @@ export const PaymentInvoiceClient: React.FC<PaymentInvoiceClientProps> = ({
               <span>Metode Pembayaran</span>
             </h4>
             <p className="text-[11px]">
-              Pembayaran sewa Kos Omi menggunakan <strong>Transfer Bank BRI</strong>. QRIS akan segera tersedia setelah pengajuan selesai.
+              Pembayaran sewa Kos Omi dilakukan secara otomatis melalui Midtrans (<strong>Bank BRI Virtual Account</strong> &amp; <strong>QRIS</strong>).
             </p>
             <div className="pt-1 flex flex-wrap gap-1.5">
               <span className="px-2.5 py-0.5 rounded bg-blue-50 text-[10px] text-blue-800 border border-blue-200 font-bold">
-                Bank BRI
+                Bank BRI VA
               </span>
-              <span className="px-2.5 py-0.5 rounded bg-zinc-100 text-[10px] text-zinc-600 font-bold">
-                QRIS · Segera Hadir
+              <span className="px-2.5 py-0.5 rounded bg-emerald-50 text-[10px] text-emerald-800 border border-emerald-200 font-bold">
+                QRIS · Aktif
               </span>
             </div>
           </div>

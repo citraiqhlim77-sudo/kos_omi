@@ -73,8 +73,8 @@ describe('Black-Box Testing — Sistem Informasi Kos Omi', () => {
     });
   });
 
-  describe('Modul 3: Metode Pembayaran Resmi (Bank BRI & QRIS Segera Hadir)', () => {
-    it('BB-07: Hanya menyediakan Transfer Bank BRI (aktif) dan QRIS (segera hadir)', () => {
+  describe('Modul 3: Metode Pembayaran Resmi (Bank BRI & QRIS Midtrans)', () => {
+    it('BB-07: Hanya menyediakan Bank BRI dan QRIS Midtrans yang keduanya aktif', () => {
       expect(KOS_OMI_PAYMENT_METHODS).toHaveLength(2);
       const bri = KOS_OMI_PAYMENT_METHODS.find((m) => m.id === 'bri');
       const qris = KOS_OMI_PAYMENT_METHODS.find((m) => m.id === 'qris');
@@ -85,7 +85,7 @@ describe('Black-Box Testing — Sistem Informasi Kos Omi', () => {
       expect(bri?.comingSoon).toBeFalsy();
 
       expect(qris).toBeDefined();
-      expect(qris?.comingSoon).toBe(true);
+      expect(qris?.comingSoon).toBeFalsy();
     });
   });
 

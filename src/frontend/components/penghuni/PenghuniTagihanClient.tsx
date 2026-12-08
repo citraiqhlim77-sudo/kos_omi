@@ -198,7 +198,7 @@ export const PenghuniTagihanClient: React.FC<PenghuniTagihanClientProps> = ({
             Tagihan &amp; Pembayaran Sewa
           </h1>
           <p className="text-xs sm:text-sm text-zinc-600">
-            Pembayaran sewa kamar dilakukan melalui Transfer Bank BRI.
+            Pembayaran sewa kamar dilakukan melalui Midtrans (Bank BRI Virtual Account &amp; QRIS).
           </p>
         </div>
 
