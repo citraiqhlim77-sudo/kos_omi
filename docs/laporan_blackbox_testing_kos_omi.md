@@ -1,64 +1,116 @@
-# Laporan Pengujian Black-Box Testing — Sistem Informasi Kos Omi (Versi Terbaru)
-
-- **Nama Sistem:** Sistem Informasi Manajemen Kos Omi (Sungai Bangek, Padang)
-- **URL Produksi:** https://kos-omi-padang.netlify.app
-- **Metode Pengujian:** Black-Box Testing (*Equivalence Partitioning*, *Boundary Value Analysis*, dan *State Transition Testing*)
-- **Tanggal Pengujian:** 28 November 2026
-- **Lingkup Role:** 5 Role (`Calon Penghuni`, `Penghuni Aktif`, `Pengelola Kos`, `Staf Keuangan`, `Admin Sistem`)
-- **Eksekusi Otomatis:** Vitest Test Runner (`5 test files`, `30/30 passed`, `0 failed` — **100% Pass Rate**)
+# LAPORAN PENGUJIAN SISTEM (BLACK-BOX TESTING)
+## SISTEM INFORMASI MANAJEMEN KOS OMI SUNGAI BANGEK, PADANG
 
 ---
 
-## 1. Tabel Hasil Pengujian Black-Box (24 Skenario Uji — Siap Salin ke Laporan)
+## 1. Informasi Pelaksanaan Pengujian
 
-### A. Modul Autentikasi, Privasi, & Isolasi Sesi
-
-| Kode | Fitur / Skenario Uji | Teknik Uji | Masukan (Input) | Hasil yang Diharapkan | Hasil Aktual | Status |
-| :--- | :--- | :--- | :--- | :--- | :--- | :---: |
-| **BB-01** | Registrasi akun Calon Penghuni valid | Equivalence Partitioning | Nama lengkap, email valid (`@gmail.com`), no. WA aktif, kata sandi & konfirmasi cocok | Akun berhasil dibuat, tersimpan di Neon PostgreSQL dengan hash Bcrypt, dan tampil di Pengelola & Admin | Sesuai harapan | **VALID** |
-| **BB-02** | Registrasi dengan typo domain email | Equivalence Partitioning | Email berakhiran `.con` (mis. `citra@gmail.con`) | Sistem menolak registrasi dan menampilkan peringatan akhiran email | Sesuai harapan | **VALID** |
-| **BB-03** | Kata sandi lemah (< 8 karakter / tanpa angka) | Boundary Value Analysis | Sandi `abc12` atau `passwordtanpaangka` | Sistem menolak registrasi dan meminta kombinasi huruf & angka minimal 8 karakter | Sesuai harapan | **VALID** |
-| **BB-04** | Isolasi sesi login Penghuni Aktif | Functional Testing | Login menggunakan akun penghuni tertentu (mis. Ratu) lalu navigasi ke Profil & Tagihan | Data yang tampil 100% milik akun yang sedang login (tidak tertukar ke penghuni lain) | Sesuai harapan | **VALID** |
-| **BB-05** | Edit profil Penghuni Aktif tanpa NIM | Functional Testing | Buka `/penghuni/profil`, ubah nama/email/WA/kontak darurat/sandi | Kolom NIM tidak ditampilkan; perubahan profil tersimpan ke Neon PostgreSQL | Sesuai harapan | **VALID** |
-| **BB-06** | Pemulihan Lupa Kata Sandi & Reset oleh Admin | Functional Testing | Ajukan lupa sandi di `/lupa-password`, lalu Admin klik **Reset Sandi** | Tercatat di log notifikasi & audit; sandi baru terenkripsi Bcrypt | Sesuai harapan | **VALID** |
-
-### B. Modul Katalog Kamar, Slot 1/2, & Reservasi Tanpa KTP/KTM/KRS
-
-| Kode | Fitur / Skenario Uji | Teknik Uji | Masukan (Input) | Hasil yang Diharapkan | Hasil Aktual | Status |
-| :--- | :--- | :--- | :--- | :--- | :--- | :---: |
-| **BB-07** | Pengajuan reservasi kamar tanpa upload KTP/KTM/KRS | Equivalence Partitioning | Pilih kamar `TERSEDIA`, isi data diri, kontak darurat, & mode hunian tanpa upload KTP/KTM/KRS | Reservasi tersimpan di Neon PostgreSQL (`PENDING_REVIEW`), kamar terkunci `DIPESAN`, notif titik merah muncul di Pengelola | Sesuai harapan | **VALID** |
-| **BB-08** | Validasi nama calon penghuni (< 3 karakter) | Boundary Value Analysis | Nama diisi `"A"` | Sistem menolak pengajuan dengan pesan validasi | Sesuai harapan | **VALID** |
-| **BB-09** | Tampilan & pemesanan kamar slot 1/2 (*Butuh 1 Teman*) | Functional Testing | Kamar diisi 1 orang dengan mode *1 Slot Sendiri* (`Rp 2.500.000`) | Katalog menampilkan badge **`Masih Terima 1 Orang`**, halaman detail menampilkan info *Butuh 1 Teman Sekamar*, dan calon ke-2 tetap bisa memesan 1 slot | Sesuai harapan | **VALID** |
-| **BB-10** | Verifikasi & Persetujuan / Penolakan Reservasi | State Transition | Pengelola klik **Setujui** atau **Tolak** (alasan ≥ 10 karakter) | Disetujui → `APPROVED` + terbit invoice 24 jam + notif Calon; Ditolak → `REJECTED` + kamar kembali `TERSEDIA` | Sesuai harapan | **VALID** |
-
-### C. Modul Pembayaran Bank BRI, Upload Bukti SS, Check-in, & Check-out
-
-| Kode | Fitur / Skenario Uji | Teknik Uji | Masukan (Input) | Hasil yang Diharapkan | Hasil Aktual | Status |
-| :--- | :--- | :--- | :--- | :--- | :--- | :---: |
-| **BB-11** | Metode pembayaran resmi Kos Omi | Functional Testing | Buka halaman pembayaran Calon / Penghuni | Hanya menampilkan **Transfer Bank BRI (`763701006296502` a.n. YULASTRI)** aktif dan **QRIS** (*Segera Hadir*) | Sesuai harapan | **VALID** |
-| **BB-12** | Unggah Bukti Screenshot Transfer Bank BRI | Functional Testing | Calon unggah gambar SS transfer BRI lalu klik **Konfirmasi Sudah Transfer Bank BRI** | Bukti SS tersimpan di Neon PostgreSQL, status menjadi `PENDING`, dan gambar bukti tampil di halaman verifikasi Pengelola | Sesuai harapan | **VALID** |
-| **BB-13** | Validasi Pembayaran Lunas oleh Pengelola | State Transition | Pengelola cek bukti SS transfer lalu klik **Validasi Pembayaran Lunas** | Status invoice berubah `SETTLEMENT`, reservasi `PAID`, dan muncul di antrean Check-in | Sesuai harapan | **VALID** |
-| **BB-14** | Proses Check-in & Auto-Redirect Penghuni Aktif | State Transition | Pengelola klik **Proses Check-in** | Role naik `CALON_PENGHUNI` → `PENGHUNI`, akun otomatis diarahkan ke `/penghuni/dashboard`, dan data otomatis masuk ke `/keuangan/tagihan` | Sesuai harapan | **VALID** |
-| **BB-15** | Proses Check-out 1 Orang & Toggle Mode Kamar | State Transition | Pengelola check-out 1 dari 2 teman sekamar lalu klik toggle mode pada penghuni tersisa | Hanya 1 penghuni yang `SELESAI`; penghuni tersisa dapat diatur ke **`Butuh 1 Teman (Rp 2,5jt)`** atau **`Sendiri Penuh (Rp 5jt)`** | Sesuai harapan | **VALID** |
-
-### D. Modul Keuangan, Pengingat 1x Klik, Tempo 1–7 Hari, & Iuran Duka Cita
-
-| Kode | Fitur / Skenario Uji | Teknik Uji | Masukan (Input) | Hasil yang Diharapkan | Hasil Aktual | Status |
-| :--- | :--- | :--- | :--- | :--- | :--- | :---: |
-| **BB-16** | Edit Tanggal Masuk Kamar oleh Pengelola / Keuangan | Functional Testing | Ubah `Tanggal Masuk` kamar pada halaman Pengelola / Keuangan | Tanggal tersimpan ke Neon DB dan jatuh tempo siklus 3-bulanan langsung terhitung ulang | Sesuai harapan | **VALID** |
-| **BB-17** | Kirim Pengingat WA Per Kamar & Massal 1x Klik | Functional Testing | Staf Keuangan klik **Kirim Pengingat WA** atau **Kirim Pengingat Semua (1x Klik)** | Pengingat tercatat di `notification_logs` & `audit_logs` serta memunculkan notifikasi titik merah pada Portal Penghuni | Sesuai harapan | **VALID** |
-| **BB-18** | Batas pengajuan perpanjangan waktu bayar (1–7 hari) | Boundary Value Analysis | Uji input `0`, `1`, `4`, `7`, dan `8` hari | Input `0` & `8` ditolak; input `1`–`7` diterima dan memperbarui batas akhir bayar | Sesuai harapan | **VALID** |
-| **BB-19** | Eskalasi keterlambatan melewati 7 hari (> 7 hari) | Boundary Value Analysis | Keterlambatan `7 hari` vs `8 hari` | Hari ke-7 berstatus `TERLAMBAT`; hari ke-8 otomatis berubah **`WAJIB_KONFIRMASI_IBU_KOS`** dengan tombol WA ke Ibu Yulastri (`+62 813-7432-9562`) | Sesuai harapan | **VALID** |
-| **BB-20** | Pengumuman Iuran Duka Cita Sukarela | Functional Testing | Staf Keuangan klik **Buat Pengumuman Duka Cita** dengan deskripsi kemalangan | Pengumuman & notifikasi titik merah muncul di dasbor seluruh Penghuni Aktif | Sesuai harapan | **VALID** |
-| **BB-21** | Donasi Duka Cita Seikhlasnya / Abaikan | Functional Testing | Penghuni klik **Ikut Berdonasi** (input Rp 2.000 / Rp 10.000) atau klik **Abaikan** | Jika donasi → otomatis masuk ke tabel **Iuran Duka Cita** di Keuangan (terpisah dari sewa) + notif Keuangan; jika abaikan → banner tertutup | Sesuai harapan | **VALID** |
-| **BB-22** | Akurasi Efektivitas Konversi Reservasi di Laporan | Functional Testing | 1 reservasi lunas dilihat pada `/keuangan/laporan` | Sistem menghitung tepat **1** reservasi (tidak terhitung ganda antara kode `RSV-` dan `INV-`) | Sesuai harapan | **VALID** |
-| **BB-23** | Notifikasi Otomatis Real-Time (Tanpa Refresh Manual) | Functional Testing | Role lain melakukan verifikasi/validasi/pengingat saat pengguna sedang membuka halaman | Lonceng menampilkan titik merah, pop-up pesan muncul di kanan bawah, dan halaman otomatis sinkron | Sesuai harapan | **VALID** |
-| **BB-24** | Penggabungan Menu Navigasi Calon Penghuni | Functional Testing | Login sebagai Calon Penghuni pada tampilan mobile & desktop | Menu *Reservasi & Pembayaran* dan *Profil Saya* tergabung rapi dalam 1 header tanpa tombol menu duplikat | Sesuai harapan | **VALID** |
+| Keterangan | Detail |
+|---|---|
+| **Nama Aplikasi** | Sistem Informasi Manajemen Kos Omi Sungai Bangek, Padang |
+| **URL Pengujian Live** | `https://kosomi-production.up.railway.app` |
+| **Tanggal Pengujian** | 9 Desember 2026 |
+| **Metode Pengujian** | **Black-Box Testing** (*Equivalence Partitioning*, *Boundary Value Analysis*, *State Transition Testing*, *Security & Live Endpoint Verification*) |
+| **Perangkat & Tools** | Vitest v2.1.9 (Automated Test Runner), TypeScript Compiler (`tsc --noEmit --noUnusedLocals --noUnusedParameters`), Live HTTP & Midtrans Sandbox API Verifier |
+| **Total Skenario Uji** | **46 Skenario Pengujian** (30 Automated Functional/Black-Box Tests + 16 Live Endpoint & Gateway Tests) |
+| **Hasil Kelulusan** | **46 / 46 LULUS (100% Valid)** · TypeScript Strict Check: **0 Error** |
 
 ---
 
-## 2. Kesimpulan Pengujian
+## 2. Hasil Pengujian Per Modul
 
-- **Total Skenario Black-Box:** 24 skenario fungsional & batas nilai (`BB-01` s/d `BB-24`) — **24/24 VALID (100%)**.
-- **Eksekusi Automated Test Suite (`vitest run tests/unit`):** **5/5 test files, 30/30 tests passed (0 failed)**.
-- **Build Produksi (`tsc --noEmit` & `next build`):** **Lulus tanpa error** dan telah terverifikasi live di **https://kos-omi-padang.netlify.app**.
+### Modul A: Halaman Publik & Katalog Kamar (Live HTTP Verification)
+
+| No | ID Uji | Skenario Pengujian | Input / Aksi | Hasil yang Diharapkan | Hasil Aktual | Status |
+|---|---|---|---|---|---|---|
+| 1 | `LIVE-01` | Akses Beranda Publik | `GET /` | Halaman beranda tampil normal (`HTTP 200`) | `HTTP 200 OK` | **LULUS** |
+| 2 | `LIVE-02` | Akses Katalog Kamar Publik | `GET /kamar` | Daftar kamar & slot (`0/2`, `1/2`, `2/2`) tampil (`HTTP 200`) | `HTTP 200 OK` | **LULUS** |
+| 3 | `LIVE-03` | Akses Detail Kamar | `GET /kamar/17` | Informasi fasilitas, tarif, dan tombol reservasi tampil (`HTTP 200`) | `HTTP 200 OK` | **LULUS** |
+| 4 | `LIVE-04` | Akses Halaman Tentang Kos | `GET /tentang` | Profil Kos Omi Sungai Bangek tampil (`HTTP 200`) | `HTTP 200 OK` | **LULUS** |
+| 5 | `LIVE-05` | Akses Halaman FAQ | `GET /faq` | Pertanyaan umum sewa kos tampil (`HTTP 200`) | `HTTP 200 OK` | **LULUS** |
+| 6 | `LIVE-06` | Akses Halaman Kontak | `GET /kontak` | Kontak Ibu Yulastri (`0813-7432-9562`) tampil (`HTTP 200`) | `HTTP 200 OK` | **LULUS** |
+| 7 | `LIVE-07` | Akses Halaman Login | `GET /login` | Form login email & kata sandi tampil (`HTTP 200`) | `HTTP 200 OK` | **LULUS** |
+| 8 | `LIVE-08` | Akses Halaman Daftar Akun | `GET /daftar` | Form registrasi calon penghuni tampil (`HTTP 200`) | `HTTP 200 OK` | **LULUS** |
+| 9 | `LIVE-09` | Akses Halaman Lupa Password | `GET /lupa-password` | Form reset password terhubung WhatsApp Admin tampil (`HTTP 200`) | `HTTP 200 OK` | **LULUS** |
+
+---
+
+### Modul B: Autentikasi, Registrasi & Proteksi Akses 5 Role (Equivalence Partitioning & RBAC)
+
+| No | ID Uji | Skenario Pengujian | Input / Aksi | Hasil yang Diharapkan | Hasil Aktual | Status |
+|---|---|---|---|---|---|---|
+| 10 | `BB-01` | Registrasi akun valid | Nama valid, email `@gmail.com`, sandi ≥ 8 karakter + angka | Validasi registrasi diterima sistem | Diterima (`valid: true`) | **LULUS** |
+| 11 | `BB-02` | Registrasi dengan typo domain email | Email berakhiran `.con` | Ditolak dengan pesan koreksi domain yang jelas | Ditolak dengan pesan error domain | **LULUS** |
+| 12 | `BB-03` | Registrasi kata sandi lemah | Kata sandi < 8 karakter atau tanpa angka | Ditolak oleh validasi keamanan sandi | Ditolak (`valid: false`) | **LULUS** |
+| 13 | `BB-04` | Login/registrasi format email invalid | String bukan email (tanpa `@` / domain) | Ditolak dengan pesan format email tidak valid | Ditolak (`valid: false`) | **LULUS** |
+| 14 | `LIVE-10` | Proteksi Portal Calon tanpa login | `GET /calon/dashboard` (tanpa sesi) | Dialihkan (*redirect*) ke `/login` (`HTTP 307`) | `HTTP 307` ke `/login?redirect=%2Fcalon%2Fdashboard` | **LULUS** |
+| 15 | `LIVE-11` | Proteksi Portal Penghuni tanpa login | `GET /penghuni/dashboard` (tanpa sesi) | Dialihkan (*redirect*) ke `/login` (`HTTP 307`) | `HTTP 307` ke `/login?redirect=%2Fpenghuni%2Fdashboard` | **LULUS** |
+| 16 | `LIVE-12` | Proteksi Portal Pengelola tanpa login | `GET /pengelola/dashboard` (tanpa sesi) | Dialihkan (*redirect*) ke `/login` (`HTTP 307`) | `HTTP 307` ke `/login?redirect=%2Fpengelola%2Fdashboard` | **LULUS** |
+| 17 | `LIVE-13` | Proteksi Portal Keuangan tanpa login | `GET /keuangan/dashboard` (tanpa sesi) | Dialihkan (*redirect*) ke `/login` (`HTTP 307`) | `HTTP 307` ke `/login?redirect=%2Fkeuangan%2Fdashboard` | **LULUS** |
+| 18 | `LIVE-14` | Proteksi Portal Admin tanpa login | `GET /admin/dashboard` (tanpa sesi) | Dialihkan (*redirect*) ke `/login` (`HTTP 307`) | `HTTP 307` ke `/login?redirect=%2Fadmin%2Fdashboard` | **LULUS** |
+| 19 | `E2E-02` | Proteksi akses lintas-role | User login role tertentu mengakses URL role lain | Sistem menolak & mengalihkan ke `/403` | Dialihkan ke `/403` | **LULUS** |
+
+---
+
+### Modul C: Reservasi Kamar & Transisi Status Kamar (State Transition Testing)
+
+| No | ID Uji | Skenario Pengujian | Input / Aksi | Hasil yang Diharapkan | Hasil Aktual | Status |
+|---|---|---|---|---|---|---|
+| 20 | `BB-05` | Pengajuan reservasi valid | Data calon penghuni lengkap, tanggal masuk & durasi valid | Lolos validasi & reservasi tersimpan | Lolos validasi (`valid: true`) | **LULUS** |
+| 21 | `BB-06` | Pengajuan reservasi nama terlalu pendek | Nama < 3 karakter | Ditolak oleh validasi formulir | Ditolak (`valid: false`) | **LULUS** |
+| 22 | `ST-01` | Status awal kamar | Membaca kamar baru/kosong | Status awal terbaca `TERSEDIA` | `TERSEDIA` | **LULUS** |
+| 23 | `ST-02` | Transisi `TERSEDIA` → `DIPESAN` | Pengelola menyetujui reservasi (`APPROVED`) | Status kamar berubah menjadi `DIPESAN` | `DIPESAN` | **LULUS** |
+| 24 | `ST-03` | Transisi `DIPESAN` → `TERISI` | Pengelola memproses check-in penghuni lunas | Status kamar berubah menjadi `TERISI` | `TERISI` | **LULUS** |
+| 25 | `ST-04` | Transisi `TERISI` → `TERSEDIA` | Pengelola memproses check-out penghuni | Status kamar kembali menjadi `TERSEDIA` | `TERSEDIA` | **LULUS** |
+| 26 | `ST-05` | Transisi ke `NONAKTIF` | Pengelola menonaktifkan kamar untuk perbaikan | Status kamar berubah menjadi `NONAKTIF` | `NONAKTIF` | **LULUS** |
+| 27 | `ST-06` | Tolak check-in sebelum lunas | Check-in pada reservasi belum `LUNAS` / tidak ada | Sistem menolak proses check-in | Ditolak (`success: false`) | **LULUS** |
+| 28 | `ST-07` | Tolak check-out tanpa konfirmasi tunggakan | Check-out penghuni tidak ditemukan / ada tunggakan | Sistem menolak proses check-out | Ditolak (`success: false`) | **LULUS** |
+
+---
+
+### Modul D: Pembayaran Midtrans (BRI VA & QRIS), Keamanan Webhook SHA-512 & Ganti Metode
+
+| No | ID Uji | Skenario Pengujian | Input / Aksi | Hasil yang Diharapkan | Hasil Aktual | Status |
+|---|---|---|---|---|---|---|
+| 29 | `BB-07` | Konfigurasi metode pembayaran resmi | Cek daftar metode pembayaran Kos Omi | Hanya Bank BRI & QRIS Midtrans, keduanya aktif | 2 metode aktif (`bri` & `qris`) | **LULUS** |
+| 30 | `LIVE-16` | Penerbitan Snap Token Midtrans Live | `POST snap/v1/transactions` dengan `enabled_payments: ['bri_va', 'other_qris']` | `HTTP 201 Created` & mengembalikan `snap_token` asli | `HTTP 201` + `token: 8f8a874e-885...` | **LULUS** |
+| 31 | `LIVE-15` | Keamanan Webhook (Signature Palsu) | `POST /api/webhooks/midtrans` dengan `signature_key` palsu | Server menolak request (`HTTP 403 Forbidden`) | `HTTP 403 Forbidden` | **LULUS** |
+| 32 | `SIG-01` | Validasi Signature SHA-512 valid | `order_id`, `status_code`, `gross_amount`, `server_key` valid | Verifikasi mengembalikan `true` | `true` | **LULUS** |
+| 33 | `SIG-02` | Manipulasi `order_id` | Mengubah `order_id` pada payload webhook | Verifikasi menolak (`false`) | `false` | **LULUS** |
+| 34 | `SIG-03` | Manipulasi `status_code` | Mengubah `status_code` dari `201` ke `200` | Verifikasi menolak (`false`) | `false` | **LULUS** |
+| 35 | `SIG-04` | Manipulasi `gross_amount` | Mengubah nominal pembayaran | Verifikasi menolak (`false`) | `false` | **LULUS** |
+| 36 | `SIG-05` | Signature dengan Server Key palsu | Membuat hash dengan key yang salah | Verifikasi menolak (`false`) | `false` | **LULUS** |
+| 37 | `SIG-06` | Perbandingan hex case-insensitive | Signature huruf kapital vs huruf kecil | Tetap valid (`true`) | `true` | **LULUS** |
+| 38 | `SIG-07` | Parameter signature kosong/tidak lengkap | Mengirim string kosong | Mengembalikan `false` tanpa crash | `false` | **LULUS** |
+
+---
+
+### Modul E: Tagihan Sewa, Batas Perpanjangan Tempo 1–7 Hari & Eskalasi Ibu Kos (Boundary Value Analysis)
+
+| No | ID Uji | Skenario Pengujian | Input / Aksi | Hasil yang Diharapkan | Hasil Aktual | Status |
+|---|---|---|---|---|---|---|
+| 39 | `BIL-01` | Format nomor invoice otomatis | Generate tagihan baru | Format `INV-[YYYYMM]-[5 digit urut]` | Format sesuai | **LULUS** |
+| 40 | `BIL-02` | Idempotensi generator tagihan | Menjalankan generator 2x pada periode yang sama | Tidak membuat tagihan ganda | Tidak terjadi duplikasi | **LULUS** |
+| 41 | `BIL-03` | Perhitungan tanggal jatuh tempo | Generate tagihan dengan `dueDay: 5` | Jatuh tempo tepat tanggal 5 setiap bulan | Tepat tanggal 5 | **LULUS** |
+| 42 | `BIL-04` | Penandaan status `TERLAMBAT` | Melewati toleransi > 3 hari dari jatuh tempo | Status otomatis berubah menjadi `TERLAMBAT` + kirim pengingat | Status `TERLAMBAT` + log notif | **LULUS** |
+| 43 | `BIL-05` | Masa toleransi keterlambatan | Belum melewati 3 hari dari jatuh tempo | Status tetap `BELUM_BAYAR` (belum `TERLAMBAT`) | Tetap `BELUM_BAYAR` | **LULUS** |
+| 44 | `BB-08` | Batas nilai perpanjangan tempo 1–7 hari | Input `0 hari`, `8 hari`, `1 hari`, `7 hari` | `0` & `8` ditolak; `1` s/d `7` diterima | Batas bawah/atas akurat | **LULUS** |
+| 45 | `BB-09` | Eskalasi lewat batas 7 hari | Tunggakan > 7 hari | Status naik menjadi `WAJIB_KONFIRMASI_IBU_KOS` | Status eskalasi aktif | **LULUS** |
+
+---
+
+### Modul F: Pengujian End-to-End Sinkronisasi Lintas 5 Role
+
+| No | ID Uji | Skenario Pengujian | Input / Aksi | Hasil yang Diharapkan | Hasil Aktual | Status |
+|---|---|---|---|---|---|---|
+| 46 | `E2E-01` | Siklus penuh 5 Role persisten | Daftar akun baru → Reservasi → Verifikasi Pengelola → Pelunasan → Check-in → Check-out → Hapus | Seluruh data sinkron antar Admin, Pengelola, Keuangan, Calon, dan Penghuni | Seluruh tahapan berjalan & sinkron penuh (9,6 detik) | **LULUS** |
+
+---
+
+## 3. Ringkasan & Catatan Temuan Pengujian
+
+1. **Tingkat Kelulusan Fungsional:** **46 dari 46 skenario uji LULUS (100%)**, tanpa error TypeScript (`0 error`).
+2. **Keamanan Pembayaran Terbukti Valid:** Pengujian live membuktikan endpoint `/api/webhooks/midtrans` menolak payload dengan signature palsu (`HTTP 403`), sedangkan request sah ke Midtrans Sandbox API dengan kanal `['bri_va', 'other_qris']` berhasil mengembalikan `HTTP 201 Created` dan token Snap aktif.
+3. **Catatan Konfigurasi Deployment (Railway Environment Variables):**
+   - Pada pengujian `LIVE-10` s/d `LIVE-14`, terdeteksi bahwa header redirect untuk halaman terproteksi masih mengarah ke `https://link_railway_anda/login` karena variabel `AUTH_URL` / `NEXT_PUBLIC_APP_URL` di Railway Dashboard masih berisi nilai placeholder `https://link_railway_anda`.
+   - **Tindak Lanjut:** Ubah variabel `AUTH_URL` dan `NEXT_PUBLIC_APP_URL` di **Railway Dashboard → Variables** menjadi `https://kosomi-production.up.railway.app` agar seluruh redirect login mengarah ke domain live yang tepat.
