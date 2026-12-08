@@ -1118,10 +1118,110 @@ export async function dbProcessMidtransWebhookResult(
   );
 
   if (pIndex === -1) {
+    // 2b. Cek apakah order_id adalah tagihan sewa penghuni aktif (store.bills / SEWA_BULANAN)
+    const store = await ensurePostgresHydrated();
+    const billIdx = store.bills.findIndex(
+      (b) => b.invoiceCode.toUpperCase() === normalizedOrderId
+    );
+
+    if (billIdx === -1) {
+      return {
+        success: false,
+        message: `Invoice dengan order_id ${input.orderId} tidak ditemukan di database server.`,
+        status: 'ERROR',
+      };
+    }
+
+    const bill = store.bills[billIdx];
+    const billAmount = bill.totalAmount || bill.rentAmount || bill.amount || 0;
+    if (input.grossAmount < billAmount) {
+      return {
+        success: false,
+        message: `Nominal pembayaran tidak sesuai. Diharapkan minimal Rp ${billAmount}, diterima Rp ${input.grossAmount}.`,
+        status: 'ERROR',
+      };
+    }
+
+    const isBillSettlement =
+      input.transactionStatus === 'settlement' ||
+      (input.transactionStatus === 'capture' && input.fraudStatus === 'accept');
+
+    if (isBillSettlement) {
+      const nowIso = input.settlementTime || new Date().toISOString();
+      const methodLabel =
+        input.bank?.toLowerCase() === 'bri' || input.paymentType === 'bank_transfer'
+          ? 'BRI Virtual Account (Midtrans)'
+          : input.paymentType === 'qris'
+            ? 'QRIS (Midtrans)'
+            : `${(input.paymentType || 'MIDTRANS').toUpperCase()} (Midtrans)`;
+
+      bill.status = 'LUNAS';
+      bill.paidAt = nowIso;
+      bill.paymentMethod = methodLabel;
+
+      const txPaymentType = input.paymentType === 'qris' ? 'qris' : 'bank_transfer';
+      const txBank = txPaymentType === 'bank_transfer' ? 'bri' : undefined;
+      const existingTx = store.transactions.find(
+        (t) =>
+          t.orderId.toUpperCase() === normalizedOrderId ||
+          t.invoiceNumber.toUpperCase() === normalizedOrderId
+      );
+      if (existingTx) {
+        existingTx.transactionStatus = 'settlement';
+        existingTx.settlementTime = nowIso;
+        existingTx.paymentType = txPaymentType;
+        existingTx.bank = txBank;
+      } else {
+        store.transactions.unshift({
+          id: `tx-mid-${Date.now()}`,
+          orderId: bill.invoiceCode,
+          invoiceNumber: bill.invoiceCode,
+          midtransTransactionId: input.transactionId || `mid-${Date.now()}`,
+          userName: bill.tenantName,
+          userPhone: bill.tenantPhone || '-',
+          userEmail: bill.tenantEmail,
+          roomCode: bill.roomCode,
+          category: 'SEWA_BULANAN',
+          paymentType: txPaymentType,
+          bank: txBank,
+          grossAmount: billAmount,
+          transactionStatus: 'settlement',
+          fraudStatus: 'accept',
+          settlementTime: nowIso,
+          createdAt: nowIso,
+        });
+      }
+
+      store.notificationLogs.unshift({
+        id: `ntf-mid-${Date.now()}`,
+        recipient: bill.tenantPhone || bill.tenantEmail,
+        recipientName: `${bill.tenantName} (Kamar ${bill.roomCode})`,
+        channel: 'WHATSAPP',
+        template: `pembayaran_midtrans_lunas_${bill.invoiceCode}`,
+        status: 'SENT',
+        attempts: 1,
+        sentAt: nowIso,
+        createdAt: nowIso,
+      });
+
+      if (input.transactionId) {
+        processedMidtransTransactionIds.add(input.transactionId);
+      }
+
+      savePersistentStore(store);
+      await flushPostgresSync();
+
+      return {
+        success: true,
+        message: `Webhook Midtrans: Tagihan sewa ${bill.invoiceCode} resmi terverifikasi LUNAS via ${methodLabel}.`,
+        status: 'SETTLEMENT',
+      };
+    }
+
     return {
-      success: false,
-      message: `Invoice dengan order_id ${input.orderId} tidak ditemukan di database server.`,
-      status: 'ERROR',
+      success: true,
+      message: `Webhook Midtrans diterima untuk tagihan ${bill.invoiceCode} dengan status ${input.transactionStatus}.`,
+      status: input.transactionStatus === 'pending' ? 'PENDING' : 'EXPIRED',
     };
   }
 

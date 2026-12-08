@@ -5,7 +5,6 @@ import NextLink from 'next/link';
 import { MonthlyBill } from '@/types/billing';
 import { formatRupiah } from '@/data/rooms';
 import {
-  payMonthlyBillAction,
   createSnapForMonthlyBillAction,
   verifyMonthlyBillMidtransAction,
 } from '@/actions/billing';
@@ -14,7 +13,6 @@ import {
 type RoomRentScheduleItem,
 requestRentExtensionAction,
 } from '@/actions/rent-schedule';
-import { KosOmiPaymentSelector } from '@/components/payment/KosOmiPaymentMethods';
 import {
 Receipt,
 Search,
@@ -46,8 +44,6 @@ export const PenghuniTagihanClient: React.FC<PenghuniTagihanClientProps> = ({
 
   const [isPayModalOpen, setIsPayModalOpen] = useState(false);
   const [selectedBill, setSelectedBill] = useState<MonthlyBill | null>(null);
-  const [selectedMethod, setSelectedMethod] = useState<string>('bri');
-  const [, setIsPaymentValid] = useState<boolean>(false);
   const [payError, setPayError] = useState<string | null>(null);
   const [midtransNotice, setMidtransNotice] = useState<string | null>(null);
   const [midtransRedirectUrl, setMidtransRedirectUrl] = useState<string | null>(null);
@@ -107,7 +103,6 @@ export const PenghuniTagihanClient: React.FC<PenghuniTagihanClientProps> = ({
     setPayError(null);
     setMidtransNotice(null);
     setMidtransRedirectUrl(null);
-    setIsPaymentValid(false);
     setIsPayModalOpen(true);
     loadSnapScript();
   };
@@ -173,25 +168,6 @@ export const PenghuniTagihanClient: React.FC<PenghuniTagihanClientProps> = ({
     } finally {
       setIsPaying(false);
     }
-  };
-
-  const handlePaySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedBill) return;
-    setPayError(null);
-
-    setIsPaying(true);
-    const res = await payMonthlyBillAction(selectedBill.invoiceCode, selectedMethod);
-
-    if (res.success && res.bill) {
-      setBills((prev) =>
-        prev.map((item) => (item.id === res.bill!.id ? res.bill! : item))
-      );
-      setIsPayModalOpen(false);
-      setToastMessage(`Tagihan sewa ${res.bill.periodMonth} (${res.bill.invoiceCode}) berhasil dilunasi via ${selectedMethod}!`);
-      setTimeout(() => setToastMessage(null), 5000);
-    }
-    setIsPaying(false);
   };
 
   const unpaidCount = bills.filter((b) => b.status === 'BELUM_BAYAR' || b.status === 'TERLAMBAT').length;
@@ -550,7 +526,7 @@ export const PenghuniTagihanClient: React.FC<PenghuniTagihanClientProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handlePaySubmit} className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+            <div className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
               <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between">
                 <div>
                   <span className="text-xs text-zinc-500 block">Periode Tagihan</span>
@@ -566,12 +542,16 @@ export const PenghuniTagihanClient: React.FC<PenghuniTagihanClientProps> = ({
                 </div>
               </div>
 
-              <KosOmiPaymentSelector
-                selectedMethod={selectedMethod}
-                onSelectMethod={setSelectedMethod}
-                amountFormatted={formatRupiah(selectedBill.totalAmount)}
-                onValidationChange={setIsPaymentValid}
-              />
+              <div className="p-4 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-950 space-y-1.5">
+                <div className="font-bold text-sky-900 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-sky-700 shrink-0" />
+                  <span>Pembayaran Otomatis Midtrans (Bank BRI &amp; QRIS)</span>
+                </div>
+                <p className="text-sky-900 leading-relaxed">
+                  Klik tombol di bawah untuk memunculkan <strong>Nomor Virtual Account Bank BRI</strong> atau{' '}
+                  <strong>Kode QRIS resmi dari Midtrans</strong>. Begitu pembayaran selesai, Midtrans otomatis mengirim notifikasi lunas ke sistem Kos Omi.
+                </p>
+              </div>
 
               {payError && (
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
@@ -613,37 +593,37 @@ export const PenghuniTagihanClient: React.FC<PenghuniTagihanClientProps> = ({
                 </div>
               )}
 
-              <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-100 flex items-center gap-2 text-xs text-zinc-600">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Pembayaran tercatat otomatis pada riwayat tagihan penghuni & keuangan Kos Omi.</span>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-zinc-100">
-                <button
-                  type="button"
-                  onClick={() => setIsPayModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-zinc-300 text-xs font-bold text-zinc-700 hover:bg-zinc-50"
-                  disabled={isPaying}
-                >
-                  Batal
-                </button>
+              <div className="space-y-2.5 pt-2 border-t border-zinc-100">
                 <button
                   type="button"
                   onClick={handleMidtransPay}
                   disabled={isPaying}
-                  className="px-5 py-2.5 rounded-xl font-bold text-xs text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-300 transition-colors cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm text-white bg-[hsl(186,72%,24%)] hover:bg-[hsl(186,74%,18%)] transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  {isPaying ? 'Membuka Midtrans...' : 'Bayar Otomatis via Midtrans'}
+                  <CreditCard className="w-4 h-4" />
+                  <span>{isPaying ? 'Membuka Midtrans...' : 'Bayar via Midtrans (BRI VA & QRIS)'}</span>
                 </button>
-                <button
-                  type="submit"
-                  disabled={isPaying}
-                  className="px-6 py-2.5 rounded-xl font-bold text-xs text-white bg-[hsl(186,72%,24%)] hover:bg-[hsl(186,74%,18%)] transition-colors cursor-pointer"
-                >
-                  {isPaying ? 'Memproses...' : 'Konfirmasi Pembayaran BRI'}
-                </button>
+
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCheckMidtransStatus}
+                    disabled={isPaying}
+                    className="flex-1 px-4 py-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-xs font-bold text-emerald-800 cursor-pointer"
+                  >
+                    Cek Status Lunas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsPayModalOpen(false)}
+                    className="px-4 py-2 rounded-xl border border-zinc-300 text-xs font-bold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+                    disabled={isPaying}
+                  >
+                    Tutup
+                  </button>
+                </div>
               </div>
-            </form>
+            </div>
           </div>
         </div>
       )}

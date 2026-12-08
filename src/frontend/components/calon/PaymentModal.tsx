@@ -197,11 +197,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           <div className="p-4 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-950 space-y-2">
             <div className="flex items-center gap-2 font-bold text-sky-900">
               <ShieldCheck size={16} className="text-sky-700 shrink-0" />
-              <span>Kanal Tersedia di Midtrans (Sandbox Test)</span>
+              <span>Pembayaran Resmi Midtrans (BRI &amp; QRIS)</span>
             </div>
             <p className="text-sky-900 leading-relaxed">
-              Pilih <strong>BRI Virtual Account</strong>, <strong>BCA/BNI/Mandiri VA</strong>,{' '}
-              <strong>QRIS</strong>, atau <strong>DANA / GoPay</strong> langsung di halaman checkout Midtrans.
+              Pilih <strong>BRI Virtual Account</strong> (muncul nomor VA BRI otomatis) atau{' '}
+              <strong>QRIS</strong> (muncul kode QR dinamis). Setelah dibayar, Midtrans otomatis mengirim notifikasi ke sistem Kos Omi.
             </p>
           </div>
 

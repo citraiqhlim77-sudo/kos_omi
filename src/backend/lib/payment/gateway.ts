@@ -76,18 +76,11 @@ export interface PaymentGateway {
 
 /**
  * Daftar kanal pembayaran resmi Midtrans Snap yang diaktifkan:
- * Transfer Bank / Virtual Account (bca_va, bri_va, bni_va, echannel, permata_va), QRIS (qris), & E-Wallet (dana, gopay, shopeepay)
+ * Hanya Bank BRI Virtual Account (bri_va) dan QRIS (qris)
  */
 export const MIDTRANS_ENABLED_PAYMENTS = [
-  'bca_va',
   'bri_va',
-  'bni_va',
-  'echannel',
-  'permata_va',
   'qris',
-  'dana',
-  'gopay',
-  'shopeepay',
 ] as const;
 
 export const MIDTRANS_ENABLED_VA_PAYMENTS = MIDTRANS_ENABLED_PAYMENTS;
