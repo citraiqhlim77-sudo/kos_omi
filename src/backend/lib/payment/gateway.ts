@@ -76,11 +76,11 @@ export interface PaymentGateway {
 
 /**
  * Daftar kanal pembayaran resmi Midtrans Snap yang diaktifkan:
- * Hanya Bank BRI Virtual Account (bri_va) dan QRIS (qris)
+ * Hanya Bank BRI Virtual Account (bri_va) dan QRIS (other_qris)
  */
 export const MIDTRANS_ENABLED_PAYMENTS = [
   'bri_va',
-  'qris',
+  'other_qris',
 ] as const;
 
 export const MIDTRANS_ENABLED_VA_PAYMENTS = MIDTRANS_ENABLED_PAYMENTS;
