@@ -44,6 +44,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       ? invoice.snapRedirectUrl
       : null
   );
+  const [activeOrderId, setActiveOrderId] = useState<string | undefined>(undefined);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
@@ -66,8 +67,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
   if (!isOpen) return null;
 
-  const verifyAndRedirectSuccess = async () => {
-    const check = await fetchPaymentStatusFromServerAction(invoice.invoiceCode);
+  const verifyAndRedirectSuccess = async (orderIdOverride?: string) => {
+    const check = await fetchPaymentStatusFromServerAction(
+      invoice.invoiceCode,
+      orderIdOverride || activeOrderId
+    );
     if (check.payment && onSuccess) {
       onSuccess(check.payment);
     }
@@ -76,22 +80,25 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     router.refresh();
   };
 
-  const handleOpenMidtransSnap = () => {
+  const handleOpenMidtransSnap = (forceNewSession = false) => {
     setError(null);
     setStatusNotice(null);
 
     startTransition(async () => {
-      let activeToken = snapToken;
-      let activeRedirect = redirectUrl;
+      let activeToken = forceNewSession ? null : snapToken;
+      let activeRedirect = forceNewSession ? null : redirectUrl;
+      let sessionOrderId = activeOrderId || invoice.invoiceCode;
 
       if (!activeToken || activeToken.startsWith('snap-token-')) {
-        const snapRes = await getOrCreateSnapTokenAction(invoice.invoiceCode);
+        const snapRes = await getOrCreateSnapTokenAction(invoice.invoiceCode, forceNewSession);
         if (!snapRes.success || !snapRes.snapToken) {
           setError(snapRes.message || 'Gagal menyiapkan transaksi Midtrans.');
           return;
         }
         activeToken = snapRes.snapToken;
         setSnapToken(snapRes.snapToken);
+        sessionOrderId = snapRes.orderId || invoice.invoiceCode;
+        setActiveOrderId(sessionOrderId);
         if (snapRes.redirectUrl && snapRes.redirectUrl.startsWith('http')) {
           activeRedirect = snapRes.redirectUrl;
           setRedirectUrl(snapRes.redirectUrl);
@@ -108,11 +115,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       const opened = await triggerSnapPayment(activeToken, {
         onSuccess: () => {
           setStatusNotice('Pembayaran berhasil dikonfirmasi! Mengarahkan ke kuitansi...');
-          verifyAndRedirectSuccess();
+          verifyAndRedirectSuccess(sessionOrderId);
         },
         onPending: () => {
           setStatusNotice(
-            'Kode Virtual Account / QRIS Midtrans telah dibuat. Selesaikan pembayaran di Simulator Midtrans Sandbox, lalu klik "Cek Status Pembayaran".'
+            'Kode Virtual Account / QRIS Midtrans telah dibuat. Selesaikan pembayaran di Simulator Midtrans Sandbox, klik "Cek Status Pembayaran", atau klik "Ganti Metode Bayar" untuk pindah antara BRI VA dan QRIS.'
           );
           router.refresh();
         },
@@ -123,7 +130,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         },
         onClose: () => {
           setStatusNotice(
-            'Jendela Midtrans ditutup. Jika sudah membayar di Simulator Midtrans, klik "Cek Status Pembayaran".'
+            'Jendela Midtrans ditutup. Klik "Cek Status Pembayaran" jika sudah bayar, atau klik "Ganti Metode Bayar" untuk pindah antara BRI VA dan QRIS.'
           );
         },
       });
@@ -137,7 +144,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const handleCheckStatus = () => {
     setError(null);
     startTransition(async () => {
-      const check = await fetchPaymentStatusFromServerAction(invoice.invoiceCode);
+      const check = await fetchPaymentStatusFromServerAction(invoice.invoiceCode, activeOrderId);
       if (check.isVerified && check.payment) {
         if (onSuccess) onSuccess(check.payment);
         onClose();
@@ -222,13 +229,22 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           <div className="space-y-2.5 pt-1">
             <button
               type="button"
-              onClick={handleOpenMidtransSnap}
+              onClick={() => handleOpenMidtransSnap(false)}
               disabled={isPending}
               className="w-full inline-flex items-center justify-center gap-2 bg-[hsl(186,72%,24%)] hover:bg-[hsl(186,74%,18%)] text-white font-bold text-sm py-3.5 px-4 rounded-xl transition-all active:scale-[0.99] disabled:opacity-50 cursor-pointer"
             >
               <CreditCard size={17} />
               <span>{isPending ? 'Membuka Midtrans...' : 'Buka Popup Midtrans Snap (BRI VA / QRIS)'}</span>
               <ArrowRight size={16} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleOpenMidtransSnap(true)}
+              disabled={isPending}
+              className="w-full px-4 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-xs font-bold text-amber-900 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              Ganti Metode Bayar (Batalkan &amp; Pilih Ulang BRI VA / QRIS)
             </button>
 
             {redirectUrl && (

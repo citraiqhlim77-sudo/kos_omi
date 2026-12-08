@@ -31,7 +31,8 @@ export interface PaymentVerificationResult {
  * dari server database terpercaya, BUKAN mempercayai parameter URL!
  */
 export async function fetchPaymentStatusFromServerAction(
-  orderIdOrInvoiceCode: string
+  orderIdOrInvoiceCode: string,
+  activeOrderId?: string
 ): Promise<PaymentVerificationResult> {
   try {
     if (!orderIdOrInvoiceCode || orderIdOrInvoiceCode.trim() === '') {
@@ -81,7 +82,16 @@ export async function fetchPaymentStatusFromServerAction(
     // Proaktif: jika status masih UNPAID / PENDING, konfirmasi langsung ke Midtrans Core API
     if (payment.status === 'UNPAID' || payment.status === 'PENDING') {
       try {
-        const statusRes = await paymentGateway.getTransactionStatus(payment.invoiceCode);
+        const orderIdToCheck = (activeOrderId || payment.invoiceCode).trim().toUpperCase();
+        let statusRes = await paymentGateway.getTransactionStatus(orderIdToCheck);
+        if (
+          orderIdToCheck !== payment.invoiceCode.toUpperCase() &&
+          (!statusRes ||
+            (statusRes.transactionStatus !== 'settlement' &&
+              !(statusRes.transactionStatus === 'capture' && statusRes.fraudStatus === 'accept')))
+        ) {
+          statusRes = await paymentGateway.getTransactionStatus(payment.invoiceCode);
+        }
         if (
           statusRes &&
           (statusRes.transactionStatus === 'settlement' ||
@@ -271,15 +281,54 @@ export async function resetPaymentToUnpaidAction(
  * Membuat atau mengambil Snap Token Midtrans untuk invoice pembayaran (PRD Bab 7 & Bab 11 Task 2.6).
  * Mencegah duplikasi transaksi pada order_id yang sama.
  */
-export async function getOrCreateSnapTokenAction(invoiceCode: string): Promise<{
+export async function getOrCreateSnapTokenAction(
+  invoiceCode: string,
+  forceNewSession = false
+): Promise<{
   success: boolean;
   message: string;
+  orderId?: string;
   snapToken?: string;
   redirectUrl?: string;
   isMock?: boolean;
 }> {
   try {
     const cleanCode = invoiceCode.trim().toUpperCase();
+
+    if (forceNewSession) {
+      const payment = await dbGetPaymentByInvoice(cleanCode);
+      if (!payment) {
+        return { success: false, message: `Invoice ${invoiceCode} tidak ditemukan.` };
+      }
+      const reservation = await dbGetReservationByCode(payment.reservationCode);
+      const newOrderId = `${payment.invoiceCode}-M${Date.now().toString().slice(-4)}`;
+      const result = await paymentGateway.createSnapTransaction({
+        orderId: newOrderId,
+        grossAmount: Math.round(payment.amount),
+        customerDetails: {
+          firstName: reservation?.userName || 'Calon Penghuni Kos Omi',
+          email: reservation?.userEmail || 'calon@kosomi.id',
+          phone: reservation?.userPhone || '081374329562',
+        },
+        itemDetails: [
+          {
+            id: payment.invoiceCode,
+            price: Math.round(payment.amount),
+            quantity: 1,
+            name: `Reservasi Kamar ${payment.roomCode} Kos Omi`.slice(0, 50),
+          },
+        ],
+      });
+      return {
+        success: true,
+        message: 'Sesi baru Midtrans siap. Silakan pilih ulang Bank BRI Virtual Account atau QRIS.',
+        orderId: newOrderId,
+        snapToken: result.token,
+        redirectUrl: result.redirectUrl,
+        isMock: result.isMock,
+      };
+    }
+
     const result = await paymentGateway.createSnapForInvoice(cleanCode);
 
     return {
@@ -287,6 +336,7 @@ export async function getOrCreateSnapTokenAction(invoiceCode: string): Promise<{
       message: result.alreadyExisted
         ? 'Menggunakan sesi transaksi aktif'
         : 'Sesi pembayaran Midtrans berhasil dibuat',
+      orderId: cleanCode,
       snapToken: result.token,
       redirectUrl: result.redirectUrl,
       isMock: result.isMock,

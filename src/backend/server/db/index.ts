@@ -1109,19 +1109,24 @@ export async function dbProcessMidtransWebhookResult(
     };
   }
 
-  // 2. Cari Invoice di Database Server
+  // 2. Cari Invoice di Database Server (mendukung suffix -MXXXX dari fitur Ganti Metode Bayar)
+  const baseOrderId = normalizedOrderId.replace(/-M\d+$/, '');
   const pIndex = db.payments.findIndex(
     (p) =>
       p.invoiceCode.toUpperCase() === normalizedOrderId ||
+      p.invoiceCode.toUpperCase() === baseOrderId ||
       p.id.toUpperCase() === normalizedOrderId ||
-      p.reservationCode.toUpperCase() === normalizedOrderId
+      p.reservationCode.toUpperCase() === normalizedOrderId ||
+      p.reservationCode.toUpperCase() === baseOrderId
   );
 
   if (pIndex === -1) {
     // 2b. Cek apakah order_id adalah tagihan sewa penghuni aktif (store.bills / SEWA_BULANAN)
     const store = await ensurePostgresHydrated();
     const billIdx = store.bills.findIndex(
-      (b) => b.invoiceCode.toUpperCase() === normalizedOrderId
+      (b) =>
+        b.invoiceCode.toUpperCase() === normalizedOrderId ||
+        b.invoiceCode.toUpperCase() === baseOrderId
     );
 
     if (billIdx === -1) {

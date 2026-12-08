@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React,{ useState,useEffect } from 'react';
 import NextLink from 'next/link';
@@ -57,6 +57,7 @@ export const PenghuniDashboardClient: React.FC<PenghuniDashboardClientProps> = (
   const [payError, setPayError] = useState<string | null>(null);
   const [midtransNotice, setMidtransNotice] = useState<string | null>(null);
   const [midtransRedirectUrl, setMidtransRedirectUrl] = useState<string | null>(null);
+  const [activeOrderId, setActiveOrderId] = useState<string | undefined>(undefined);
   const [isPaying, setIsPaying] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -70,23 +71,25 @@ export const PenghuniDashboardClient: React.FC<PenghuniDashboardClientProps> = (
     loadSnapScript();
   };
 
-  const handleMidtransPay = async () => {
+  const handleMidtransPay = async (forceNewSession = false) => {
     if (!currentBill) return;
     setPayError(null);
     setMidtransNotice(null);
     setIsPaying(true);
     try {
-      const snapRes = await createSnapForMonthlyBillAction(currentBill.invoiceCode);
+      const snapRes = await createSnapForMonthlyBillAction(currentBill.invoiceCode, forceNewSession);
       if (!snapRes.success || !snapRes.snapToken) {
         setPayError(snapRes.message || 'Gagal menyiapkan Midtrans Snap.');
         return;
       }
+      const sessionOrderId = snapRes.orderId || currentBill.invoiceCode;
+      setActiveOrderId(sessionOrderId);
       if (snapRes.redirectUrl && snapRes.redirectUrl.startsWith('http')) {
         setMidtransRedirectUrl(snapRes.redirectUrl);
       }
       const opened = await triggerSnapPayment(snapRes.snapToken, {
         onSuccess: async () => {
-          const check = await verifyMonthlyBillMidtransAction(currentBill.invoiceCode);
+          const check = await verifyMonthlyBillMidtransAction(currentBill.invoiceCode, sessionOrderId);
           if (check.isPaid && check.bill) {
             setCurrentBill(check.bill);
             setRecentBills((prev) => [check.bill!, ...prev.filter((b) => b.id !== check.bill!.id)]);
@@ -97,14 +100,16 @@ export const PenghuniDashboardClient: React.FC<PenghuniDashboardClientProps> = (
         },
         onPending: () => {
           setMidtransNotice(
-            'Nomor Virtual Account Bank BRI / QRIS Midtrans telah dibuat. Selesaikan di Simulator Midtrans lalu klik "Cek Status Midtrans".'
+            'Nomor Virtual Account Bank BRI / QRIS Midtrans telah dibuat. Selesaikan di Simulator Midtrans, klik "Cek Status Lunas", atau klik "Ganti Metode Bayar" jika ingin pindah antara BRI VA dan QRIS.'
           );
         },
         onError: () => {
           setPayError('Popup Midtrans mengalami kendala. Gunakan tombol buka halaman Midtrans di tab baru.');
         },
         onClose: () => {
-          setMidtransNotice('Jendela Midtrans ditutup. Jika sudah bayar di Simulator, klik "Cek Status Midtrans".');
+          setMidtransNotice(
+            'Jendela Midtrans ditutup. Klik "Cek Status Lunas" jika sudah bayar, atau klik "Ganti Metode Bayar" untuk pindah antara BRI VA dan QRIS.'
+          );
         },
       });
       if (!opened && snapRes.redirectUrl && snapRes.redirectUrl.startsWith('http')) {
@@ -120,7 +125,7 @@ export const PenghuniDashboardClient: React.FC<PenghuniDashboardClientProps> = (
     setPayError(null);
     setIsPaying(true);
     try {
-      const check = await verifyMonthlyBillMidtransAction(currentBill.invoiceCode);
+      const check = await verifyMonthlyBillMidtransAction(currentBill.invoiceCode, activeOrderId);
       if (check.isPaid && check.bill) {
         setCurrentBill(check.bill);
         setRecentBills((prev) => [check.bill!, ...prev.filter((b) => b.id !== check.bill!.id)]);
@@ -543,12 +548,21 @@ export const PenghuniDashboardClient: React.FC<PenghuniDashboardClientProps> = (
               <div className="space-y-2.5 pt-2 border-t border-zinc-100">
                 <button
                   type="button"
-                  onClick={handleMidtransPay}
+                  onClick={() => handleMidtransPay(false)}
                   disabled={isPaying}
                   className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm text-white bg-[hsl(186,72%,24%)] hover:bg-[hsl(186,74%,18%)] transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <CreditCard className="w-4 h-4" />
                   <span>{isPaying ? 'Membuka Midtrans...' : 'Bayar via Midtrans (BRI VA & QRIS)'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleMidtransPay(true)}
+                  disabled={isPaying}
+                  className="w-full px-4 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-xs font-bold text-amber-900 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Ganti Metode Bayar (Batalkan &amp; Pilih Ulang BRI VA / QRIS)
                 </button>
 
                 <div className="flex items-center justify-between gap-2">

@@ -636,11 +636,16 @@ export async function payMonthlyBillAction(
 }
 
 /**
- * Membuat sesi Midtrans Snap (BRI VA / QRIS / VA Lainnya) untuk tagihan penghuni aktif
+ * Membuat sesi Midtrans Snap (BRI VA & QRIS) untuk tagihan penghuni aktif.
+ * Jika forceNewSession=true, membuat order_id baru agar user dapat mengganti metode bayar (BRI <-> QRIS).
  */
-export async function createSnapForMonthlyBillAction(invoiceCode: string): Promise<{
+export async function createSnapForMonthlyBillAction(
+  invoiceCode: string,
+  forceNewSession = false
+): Promise<{
   success: boolean;
   message: string;
+  orderId?: string;
   snapToken?: string;
   redirectUrl?: string;
 }> {
@@ -656,8 +661,11 @@ export async function createSnapForMonthlyBillAction(invoiceCode: string): Promi
   try {
     const { paymentGateway } = await import('@/lib/payment/gateway');
     const amount = Math.round(bill.totalAmount || bill.rentAmount || bill.amount || 2500000);
+    const orderId = forceNewSession
+      ? `${bill.invoiceCode}-M${Date.now().toString().slice(-4)}`
+      : bill.invoiceCode;
     const snap = await paymentGateway.createSnapTransaction({
-      orderId: bill.invoiceCode,
+      orderId,
       grossAmount: amount,
       customerDetails: {
         firstName: bill.tenantName || 'Penghuni Kos Omi',
@@ -676,7 +684,10 @@ export async function createSnapForMonthlyBillAction(invoiceCode: string): Promi
 
     return {
       success: true,
-      message: 'Sesi pembayaran Midtrans siap digunakan.',
+      message: forceNewSession
+        ? 'Sesi baru Midtrans siap. Silakan pilih ulang Bank BRI Virtual Account atau QRIS.'
+        : 'Sesi pembayaran Midtrans siap digunakan.',
+      orderId,
       snapToken: snap.token,
       redirectUrl: snap.redirectUrl,
     };
@@ -691,16 +702,28 @@ export async function createSnapForMonthlyBillAction(invoiceCode: string): Promi
 /**
  * Mengecek status pembayaran tagihan bulanan langsung ke Midtrans Core API dan melunasi otomatis jika sudah SETTLEMENT
  */
-export async function verifyMonthlyBillMidtransAction(invoiceCode: string): Promise<{
+export async function verifyMonthlyBillMidtransAction(
+  invoiceCode: string,
+  activeOrderId?: string
+): Promise<{
   success: boolean;
   isPaid: boolean;
   message: string;
   bill?: MonthlyBill;
 }> {
   const normalized = invoiceCode.trim().toUpperCase();
+  const orderIdToCheck = (activeOrderId || normalized).trim().toUpperCase();
   try {
     const { paymentGateway } = await import('@/lib/payment/gateway');
-    const statusRes = await paymentGateway.getTransactionStatus(normalized);
+    let statusRes = await paymentGateway.getTransactionStatus(orderIdToCheck);
+    if (
+      orderIdToCheck !== normalized &&
+      (!statusRes ||
+        (statusRes.transactionStatus !== 'settlement' &&
+          !(statusRes.transactionStatus === 'capture' && statusRes.fraudStatus === 'accept')))
+    ) {
+      statusRes = await paymentGateway.getTransactionStatus(normalized);
+    }
     if (
       statusRes &&
       (statusRes.transactionStatus === 'settlement' ||
