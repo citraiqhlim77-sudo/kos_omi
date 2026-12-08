@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useTransition } from 'react';
+import React, { useState, useEffect } from 'react';
 import NextLink from 'next/link';
 import Image from 'next/image';
 import { Reservation, PaymentInvoice } from '@/types/reservation';
@@ -9,13 +9,11 @@ import { ReservationStatusBadge, PaymentStatusBadge } from '@/components/ui/Badg
 import { Card } from '@/components/ui/Card';
 import dynamic from 'next/dynamic';
 import {
-  approveReservationForDemoAction,
   cancelReservationByCalonAction,
   fetchMyReservationsAction,
 } from '@/actions/reservations';
 import {
   submitPaymentConfirmationAction,
-  resetPaymentToUnpaidAction,
 } from '@/actions/payments';
 import { getClientSession, setClientSession } from '@/lib/auth-client';
 import {

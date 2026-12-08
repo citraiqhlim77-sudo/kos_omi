@@ -636,6 +636,103 @@ export async function payMonthlyBillAction(
 }
 
 /**
+ * Membuat sesi Midtrans Snap (BRI VA / QRIS / VA Lainnya) untuk tagihan penghuni aktif
+ */
+export async function createSnapForMonthlyBillAction(invoiceCode: string): Promise<{
+  success: boolean;
+  message: string;
+  snapToken?: string;
+  redirectUrl?: string;
+}> {
+  await ensurePostgresHydrated();
+  const db = getBillingDb();
+  const normalized = invoiceCode.trim().toUpperCase();
+  const bill = db.bills.find((b) => b.invoiceCode.toUpperCase() === normalized);
+
+  if (!bill) {
+    return { success: false, message: `Tagihan ${invoiceCode} tidak ditemukan.` };
+  }
+
+  try {
+    const { paymentGateway } = await import('@/lib/payment/gateway');
+    const amount = Math.round(bill.totalAmount || bill.rentAmount || bill.amount || 2500000);
+    const snap = await paymentGateway.createSnapTransaction({
+      orderId: bill.invoiceCode,
+      grossAmount: amount,
+      customerDetails: {
+        firstName: bill.tenantName || 'Penghuni Kos Omi',
+        email: bill.tenantEmail || 'penghuni@kosomi.id',
+        phone: bill.tenantPhone || '081374329562',
+      },
+      itemDetails: [
+        {
+          id: bill.invoiceCode,
+          price: amount,
+          quantity: 1,
+          name: `${bill.periodMonth} - Kamar ${bill.roomCode}`.slice(0, 50),
+        },
+      ],
+    });
+
+    return {
+      success: true,
+      message: 'Sesi pembayaran Midtrans siap digunakan.',
+      snapToken: snap.token,
+      redirectUrl: snap.redirectUrl,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err?.message || 'Gagal membuat sesi pembayaran Midtrans.',
+    };
+  }
+}
+
+/**
+ * Mengecek status pembayaran tagihan bulanan langsung ke Midtrans Core API dan melunasi otomatis jika sudah SETTLEMENT
+ */
+export async function verifyMonthlyBillMidtransAction(invoiceCode: string): Promise<{
+  success: boolean;
+  isPaid: boolean;
+  message: string;
+  bill?: MonthlyBill;
+}> {
+  const normalized = invoiceCode.trim().toUpperCase();
+  try {
+    const { paymentGateway } = await import('@/lib/payment/gateway');
+    const statusRes = await paymentGateway.getTransactionStatus(normalized);
+    if (
+      statusRes &&
+      (statusRes.transactionStatus === 'settlement' ||
+        (statusRes.transactionStatus === 'capture' && statusRes.fraudStatus === 'accept'))
+    ) {
+      const methodLabel = statusRes.bank
+        ? `${statusRes.bank.toUpperCase()} Virtual Account (Midtrans)`
+        : `${(statusRes.paymentType || 'MIDTRANS').toUpperCase()} (Midtrans)`;
+      const paid = await payMonthlyBillAction(normalized, methodLabel);
+      return {
+        success: paid.success,
+        isPaid: paid.success,
+        message: paid.message,
+        bill: paid.bill,
+      };
+    }
+    return {
+      success: true,
+      isPaid: false,
+      message:
+        'Pembayaran di Midtrans belum berstatus lunas. Selesaikan pembayaran di Simulator Midtrans (https://simulator.sandbox.midtrans.com) lalu klik cek status lagi.',
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      isPaid: false,
+      message: err?.message || 'Gagal memeriksa status Midtrans.',
+    };
+  }
+}
+
+/**
  * Server Action: Memicu siklus generator tagihan bulanan (Otorisasi: Admin / Keuangan / Pengelola)
  */
 export async function triggerMonthlyBillingCycleAction(options?: {
