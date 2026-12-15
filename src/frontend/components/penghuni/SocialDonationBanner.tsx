@@ -180,16 +180,10 @@ export const SocialDonationBanner: React.FC<SocialDonationBannerProps> = ({
               </button>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-950 space-y-1">
-              <div className="font-bold text-sky-900 flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-sky-700 shrink-0" />
-                <span>Pembayaran Otomatis Midtrans (BRI VA &amp; QRIS)</span>
-              </div>
-              <p className="text-[11px] text-sky-900 leading-relaxed">
-                Pilih nominal seikhlasnya lalu bayar melalui <strong>Bank BRI Virtual Account</strong> atau{' '}
-                <strong>QRIS</strong>. Donasi langsung tercatat otomatis di bagian Keuangan.
-              </p>
-            </div>
+            <p className="text-xs text-zinc-600 flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Pembayaran via <strong>Bank BRI Virtual Account</strong> atau <strong>QRIS</strong>.</span>
+            </p>
 
             <form onSubmit={handleDonateMidtrans} className="space-y-3.5">
               <div>

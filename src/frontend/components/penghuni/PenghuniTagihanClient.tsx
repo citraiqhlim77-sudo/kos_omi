@@ -542,16 +542,10 @@ export const PenghuniTagihanClient: React.FC<PenghuniTagihanClientProps> = ({
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-950 space-y-1.5">
-                <div className="font-bold text-sky-900 flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-sky-700 shrink-0" />
-                  <span>Pembayaran Otomatis Midtrans (Bank BRI &amp; QRIS)</span>
-                </div>
-                <p className="text-sky-900 leading-relaxed">
-                  Klik tombol di bawah untuk memunculkan <strong>Nomor Virtual Account Bank BRI</strong> atau{' '}
-                  <strong>Kode QRIS resmi dari Midtrans</strong>. Begitu pembayaran selesai, Midtrans otomatis mengirim notifikasi lunas ke sistem Kos Omi.
-                </p>
-              </div>
+              <p className="text-xs text-zinc-600 flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>Metode pembayaran: <strong>Bank BRI Virtual Account</strong> atau <strong>QRIS</strong>.</span>
+              </p>
 
               {payError && (
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">

@@ -157,16 +157,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-950 space-y-1.5">
-            <div className="flex items-center gap-2 font-bold text-sky-900">
-              <ShieldCheck size={16} className="text-sky-700 shrink-0" />
-              <span>Pembayaran Otomatis Midtrans (BRI VA &amp; QRIS)</span>
-            </div>
-            <p className="text-sky-900 leading-relaxed">
-              Klik tombol di bawah untuk memilih <strong>Bank BRI Virtual Account</strong> atau{' '}
-              <strong>QRIS</strong>. Status otomatis menjadi Lunas begitu pembayaran selesai.
-            </p>
-          </div>
+          <p className="text-xs text-zinc-600 flex items-center gap-2">
+            <ShieldCheck size={16} className="text-emerald-600 shrink-0" />
+            <span>Metode pembayaran: <strong>Bank BRI Virtual Account</strong> atau <strong>QRIS</strong>.</span>
+          </p>
 
           {error && (
             <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl flex items-start gap-2">
