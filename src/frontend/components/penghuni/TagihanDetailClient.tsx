@@ -31,8 +31,7 @@ export const TagihanDetailClient: React.FC<TagihanDetailClientProps> = ({
   const [isPayModalOpen, setIsPayModalOpen] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
   const [midtransNotice, setMidtransNotice] = useState<string | null>(null);
-  const [midtransRedirectUrl, setMidtransRedirectUrl] = useState<string | null>(null);
-  const [activeOrderId, setActiveOrderId] = useState<string | undefined>(undefined);
+  const [hasOpenedSnapOnce, setHasOpenedSnapOnce] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -45,70 +44,65 @@ export const TagihanDetailClient: React.FC<TagihanDetailClientProps> = ({
   const openPayModal = () => {
     setPayError(null);
     setMidtransNotice(null);
-    setMidtransRedirectUrl(null);
+    setHasOpenedSnapOnce(false);
     setIsPayModalOpen(true);
     loadSnapScript();
   };
 
-  const handleMidtransPay = async (forceNewSession = false) => {
+  const handleMidtransPay = async () => {
     setPayError(null);
     setMidtransNotice(null);
     setIsPaying(true);
     try {
-      const snapRes = await createSnapForMonthlyBillAction(bill.invoiceCode, forceNewSession);
+      const snapRes = await createSnapForMonthlyBillAction(
+        bill.invoiceCode,
+        hasOpenedSnapOnce
+      );
       if (!snapRes.success || !snapRes.snapToken) {
-        setPayError(snapRes.message || 'Gagal menyiapkan Midtrans Snap.');
+        setPayError(snapRes.message || 'Gagal menyiapkan pembayaran Midtrans.');
         return;
       }
       const sessionOrderId = snapRes.orderId || bill.invoiceCode;
-      setActiveOrderId(sessionOrderId);
-      if (snapRes.redirectUrl && snapRes.redirectUrl.startsWith('http')) {
-        setMidtransRedirectUrl(snapRes.redirectUrl);
-      }
+      setHasOpenedSnapOnce(true);
+
+      const syncPaidStatus = async () => {
+        const check = await verifyMonthlyBillMidtransAction(
+          bill.invoiceCode,
+          sessionOrderId
+        );
+        if (check.isPaid && check.bill) {
+          setBill(check.bill);
+          setIsPayModalOpen(false);
+          setToastMessage(`Tagihan ${check.bill.invoiceCode} berhasil dibayar LUNAS!`);
+          setTimeout(() => setToastMessage(null), 6000);
+          return true;
+        }
+        return false;
+      };
+
       const opened = await triggerSnapPayment(snapRes.snapToken, {
         onSuccess: async () => {
-          const check = await verifyMonthlyBillMidtransAction(bill.invoiceCode, sessionOrderId);
-          if (check.isPaid && check.bill) {
-            setBill(check.bill);
-            setIsPayModalOpen(false);
-            setToastMessage(`Tagihan ${check.bill.invoiceCode} berhasil dibayar LUNAS via Midtrans!`);
-            setTimeout(() => setToastMessage(null), 6000);
-          }
+          await syncPaidStatus();
         },
         onPending: () => {
           setMidtransNotice(
-            'Nomor Virtual Account Bank BRI / QRIS Midtrans telah dibuat. Selesaikan di Simulator Midtrans, klik "Cek Status Lunas", atau klik "Ganti Metode Bayar" jika ingin pindah antara BRI VA dan QRIS.'
+            'Pembayaran sedang menunggu penyelesaian. Status akan otomatis diperbarui begitu pembayaran berhasil.'
           );
         },
         onError: () => {
-          setPayError('Popup Midtrans mengalami kendala. Gunakan tombol buka halaman Midtrans di tab baru.');
+          setPayError('Terjadi kendala saat membuka Midtrans. Silakan coba klik lagi.');
         },
-        onClose: () => {
-          setMidtransNotice(
-            'Jendela Midtrans ditutup. Klik "Cek Status Lunas" jika sudah bayar, atau klik "Ganti Metode Bayar" untuk pindah antara BRI VA dan QRIS.'
-          );
+        onClose: async () => {
+          const paid = await syncPaidStatus();
+          if (!paid) {
+            setMidtransNotice(
+              'Pembayaran belum selesai. Klik tombol di bawah untuk memilih BRI VA atau QRIS kembali.'
+            );
+          }
         },
       });
       if (!opened && snapRes.redirectUrl && snapRes.redirectUrl.startsWith('http')) {
         window.open(snapRes.redirectUrl, '_blank', 'noopener,noreferrer');
-      }
-    } finally {
-      setIsPaying(false);
-    }
-  };
-
-  const handleCheckMidtransStatus = async () => {
-    setPayError(null);
-    setIsPaying(true);
-    try {
-      const check = await verifyMonthlyBillMidtransAction(bill.invoiceCode, activeOrderId);
-      if (check.isPaid && check.bill) {
-        setBill(check.bill);
-        setIsPayModalOpen(false);
-        setToastMessage(`Tagihan ${check.bill.invoiceCode} berhasil terverifikasi LUNAS via Midtrans!`);
-        setTimeout(() => setToastMessage(null), 6000);
-      } else {
-        setMidtransNotice(check.message);
       }
     } finally {
       setIsPaying(false);
@@ -346,77 +340,21 @@ export const TagihanDetailClient: React.FC<TagihanDetailClientProps> = ({
               )}
 
               {midtransNotice && (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold space-y-2">
-                  <p>{midtransNotice}</p>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={handleCheckMidtransStatus}
-                      disabled={isPaying}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
-                    >
-                      Cek Status Midtrans
-                    </button>
-                    <a
-                      href="https://simulator.sandbox.midtrans.com"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 text-[11px] font-bold"
-                    >
-                      Buka Simulator Midtrans
-                    </a>
-                    {midtransRedirectUrl && (
-                      <a
-                        href={midtransRedirectUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-1.5 rounded-lg bg-sky-50 border border-sky-300 text-sky-900 text-[11px] font-bold"
-                      >
-                        Buka Halaman Midtrans
-                      </a>
-                    )}
-                  </div>
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
+                  {midtransNotice}
                 </div>
               )}
 
-              <div className="space-y-2.5 pt-2 border-t border-zinc-100">
+              <div className="pt-2 border-t border-zinc-100">
                 <button
                   type="button"
-                  onClick={() => handleMidtransPay(false)}
+                  onClick={handleMidtransPay}
                   disabled={isPaying}
                   className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm text-white bg-[hsl(186,72%,24%)] hover:bg-[hsl(186,74%,18%)] transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <CreditCard className="w-4 h-4" />
-                  <span>{isPaying ? 'Membuka Midtrans...' : 'Bayar via Midtrans (BRI VA & QRIS)'}</span>
+                  <span>{isPaying ? 'Membuka Midtrans...' : 'Bayar via BRI VA / QRIS'}</span>
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleMidtransPay(true)}
-                  disabled={isPaying}
-                  className="w-full px-4 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-xs font-bold text-amber-900 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  Ganti Metode Bayar (Batalkan &amp; Pilih Ulang BRI VA / QRIS)
-                </button>
-
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={handleCheckMidtransStatus}
-                    disabled={isPaying}
-                    className="flex-1 px-4 py-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-xs font-bold text-emerald-800 cursor-pointer"
-                  >
-                    Cek Status Lunas
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsPayModalOpen(false)}
-                    className="px-4 py-2 rounded-xl border border-zinc-300 text-xs font-bold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
-                    disabled={isPaying}
-                  >
-                    Tutup
-                  </button>
-                </div>
               </div>
             </div>
           </div>
