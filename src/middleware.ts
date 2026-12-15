@@ -18,6 +18,18 @@ export const ROUTE_ROLE_MAP: Record<string, UserRole[]> = {
   '/penghuni': ['PENGHUNI', 'CALON_PENGHUNI'],
 };
 
+function getSafeRequestOrigin(request: Request & { nextUrl: URL }): string {
+  const forwardedHost =
+    request.headers.get('x-forwarded-host') || request.headers.get('host');
+  const forwardedProto = request.headers.get('x-forwarded-proto') || 'https';
+  if (forwardedHost && !forwardedHost.includes('link_railway_anda')) {
+    const isLocal =
+      forwardedHost.includes('localhost') || forwardedHost.includes('127.0.0.1');
+    return `${isLocal ? 'http' : forwardedProto}://${forwardedHost}`;
+  }
+  return request.nextUrl.origin;
+}
+
 export default auth((request) => {
   const { pathname } = request.nextUrl;
   const method = request.method;
@@ -75,9 +87,11 @@ export default auth((request) => {
     if (matchedPrefix) {
       const sessionUser = request.auth?.user;
 
+      const safeOrigin = getSafeRequestOrigin(request);
+
       // Belum login -> arahkan langsung ke /login
       if (!sessionUser || (!sessionUser.id && !sessionUser.email)) {
-        const loginUrl = new URL('/login', request.url);
+        const loginUrl = new URL('/login', safeOrigin);
         loginUrl.searchParams.set('redirect', pathname);
         const redirectRes = NextResponse.redirect(loginUrl);
         applySecurityHeaders(redirectRes.headers);
@@ -86,7 +100,7 @@ export default auth((request) => {
 
       // Akun nonaktif -> arahkan ke /login
       if (sessionUser.isActive === false) {
-        const loginUrl = new URL('/login', request.url);
+        const loginUrl = new URL('/login', safeOrigin);
         const redirectRes = NextResponse.redirect(loginUrl);
         applySecurityHeaders(redirectRes.headers);
         return redirectRes;
@@ -96,7 +110,7 @@ export default auth((request) => {
       const allowedRoles = ROUTE_ROLE_MAP[matchedPrefix];
       const userRole = sessionUser.role as UserRole | undefined;
       if (!userRole || !allowedRoles.includes(userRole)) {
-        const forbiddenUrl = new URL('/403', request.url);
+        const forbiddenUrl = new URL('/403', safeOrigin);
         const forbiddenRes = NextResponse.redirect(forbiddenUrl);
         applySecurityHeaders(forbiddenRes.headers);
         return forbiddenRes;

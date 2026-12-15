@@ -153,9 +153,9 @@ export class MidtransGateway implements PaymentGateway {
       // Basic Auth: base64(Server Key + ":") sesuai PRD Bab 11 Task 2.6
       const serverKeyNow = process.env.MIDTRANS_SERVER_KEY || this.serverKey;
       const isProdNow = process.env.MIDTRANS_IS_PRODUCTION === 'true';
-      const snapBaseNow =
-        process.env.MIDTRANS_SNAP_BASE_URL ||
-        (isProdNow ? 'https://app.midtrans.com' : 'https://app.sandbox.midtrans.com');
+      const snapBaseNow = isProdNow
+        ? 'https://app.midtrans.com'
+        : 'https://app.sandbox.midtrans.com';
       const authHeader = `Basic ${Buffer.from(`${serverKeyNow}:`).toString('base64')}`;
 
       const baseUrl = process.env.AUTH_URL || 'http://localhost:3000';
@@ -312,9 +312,9 @@ export class MidtransGateway implements PaymentGateway {
   async getTransactionStatus(orderId: string): Promise<MidtransStatusResponse | null> {
     const serverKeyNow = process.env.MIDTRANS_SERVER_KEY || this.serverKey;
     const isProdNow = process.env.MIDTRANS_IS_PRODUCTION === 'true';
-    const coreBaseNow =
-      process.env.MIDTRANS_CORE_BASE_URL ||
-      (isProdNow ? 'https://api.midtrans.com' : 'https://api.sandbox.midtrans.com');
+    const coreBaseNow = isProdNow
+      ? 'https://api.midtrans.com'
+      : 'https://api.sandbox.midtrans.com';
     const authHeader = `Basic ${Buffer.from(`${serverKeyNow}:`).toString('base64')}`;
 
     try {
