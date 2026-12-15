@@ -687,7 +687,7 @@ export async function createSnapForMonthlyBillAction(
       message: forceNewSession
         ? 'Sesi baru Midtrans siap. Silakan pilih ulang Bank BRI Virtual Account atau QRIS.'
         : 'Sesi pembayaran Midtrans siap digunakan.',
-      orderId,
+      orderId: snap.orderId || orderId,
       snapToken: snap.token,
       redirectUrl: snap.redirectUrl,
     };

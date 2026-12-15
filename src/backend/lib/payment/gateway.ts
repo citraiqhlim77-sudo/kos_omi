@@ -43,6 +43,7 @@ export interface CreateSnapTransactionParams {
 export interface SnapTransactionResult {
   token: string;
   redirectUrl: string;
+  orderId?: string;
   isMock?: boolean;
   alreadyExisted?: boolean;
 }
@@ -215,30 +216,66 @@ export class MidtransGateway implements PaymentGateway {
             snapResult = {
               token: data.token,
               redirectUrl: data.redirect_url,
+              orderId: cleanOrderId,
             };
           } else {
             const errorText = await res.text();
             console.warn(`Midtrans Snap API error (${res.status}): ${errorText}`);
-            snapResult = this.generateFallbackSnap(cleanOrderId);
+
+            // Jika order_id sudah pernah terpakai di Midtrans, otomatis buat sesi order_id baru (-MXXXX)
+            // agar user tidak pernah melihat error "Transaksi tidak ditemukan" atau token mock.
+            if (res.status === 400 && errorText.toLowerCase().includes('order_id')) {
+              const baseOrderId = cleanOrderId.replace(/-M\d+$/, '');
+              const retryOrderId = `${baseOrderId}-M${Date.now().toString().slice(-4)}`;
+              const retryPayload = {
+                ...payload,
+                transaction_details: {
+                  ...payload.transaction_details,
+                  order_id: retryOrderId,
+                },
+              };
+              const retryRes = await fetch(`${snapBaseNow}/snap/v1/transactions`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Accept: 'application/json',
+                  Authorization: authHeader,
+                },
+                body: JSON.stringify(retryPayload),
+              });
+              if (retryRes.ok) {
+                const retryData = await retryRes.json();
+                snapResult = {
+                  token: retryData.token,
+                  redirectUrl: retryData.redirect_url,
+                  orderId: retryOrderId,
+                };
+              } else {
+                const retryErr = await retryRes.text();
+                throw new Error(`Midtrans Snap gagal membuat transaksi baru (${retryRes.status}): ${retryErr}`);
+              }
+            } else {
+              throw new Error(`Midtrans Snap error (${res.status}): ${errorText}`);
+            }
           }
         } catch (apiError) {
-          console.warn('Midtrans API unreachable, fallback ke sandbox mock:', apiError);
-          snapResult = this.generateFallbackSnap(cleanOrderId);
+          console.error('Midtrans Snap API error:', apiError);
+          throw apiError;
         }
       } else {
-        // Fallback untuk pengujian lokal / offline mode
+        // Fallback hanya untuk pengujian lokal / unit test tanpa key asli
         snapResult = this.generateFallbackSnap(cleanOrderId);
       }
 
-      // 4. Menyimpan snap_token dan redirect_url pada invoice database
-      try {
-        await dbUpdateInvoiceSnap(cleanOrderId, snapResult.token, snapResult.redirectUrl);
-      } catch (dbErr) {
-        console.warn('Peringatan saat update snap_token pada database invoice:', dbErr);
+      // 4. Menyimpan snap_token dan redirect_url pada invoice database (hanya jika bukan mock saat key asli aktif)
+      if (!snapResult.isMock) {
+        try {
+          await dbUpdateInvoiceSnap(cleanOrderId, snapResult.token, snapResult.redirectUrl);
+        } catch (dbErr) {
+          console.warn('Peringatan saat update snap_token pada database invoice:', dbErr);
+        }
+        activeSnapTransactionsCache.set(cleanOrderId, snapResult);
       }
-
-      // Simpan di cache untuk idempoten
-      activeSnapTransactionsCache.set(cleanOrderId, snapResult);
 
       return snapResult;
     })();

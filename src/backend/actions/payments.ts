@@ -336,7 +336,7 @@ export async function getOrCreateSnapTokenAction(
       message: result.alreadyExisted
         ? 'Menggunakan sesi transaksi aktif'
         : 'Sesi pembayaran Midtrans berhasil dibuat',
-      orderId: cleanCode,
+      orderId: result.orderId || cleanCode,
       snapToken: result.token,
       redirectUrl: result.redirectUrl,
       isMock: result.isMock,
