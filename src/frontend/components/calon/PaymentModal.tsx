@@ -14,7 +14,6 @@ import {
   AlertCircle,
   CreditCard,
   Clock,
-  ShieldCheck,
 } from 'lucide-react';
 
 interface PaymentModalProps {
@@ -157,10 +156,14 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             </div>
           </div>
 
-          <p className="text-xs text-zinc-600 flex items-center gap-2">
-            <ShieldCheck size={16} className="text-emerald-600 shrink-0" />
-            <span>Metode pembayaran: <strong>Bank BRI Virtual Account</strong> atau <strong>QRIS</strong>.</span>
-          </p>
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[11px] font-bold text-blue-800">
+              Bank BRI Virtual Account
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800">
+              QRIS
+            </span>
+          </div>
 
           {error && (
             <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl flex items-start gap-2">

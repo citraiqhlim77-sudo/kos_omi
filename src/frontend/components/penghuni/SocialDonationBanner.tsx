@@ -8,7 +8,7 @@ import {
 } from '@/actions/rent-schedule';
 import { loadSnapScript, triggerSnapPayment } from '@/lib/payment/snap-client';
 import { triggerLiveNotificationsRefresh } from '@/components/layout/LiveNotifBell';
-import { HeartHandshake, X, CheckCircle2, ShieldCheck, CreditCard } from 'lucide-react';
+import { HeartHandshake, X, CheckCircle2, CreditCard } from 'lucide-react';
 
 interface SocialDonationBannerProps {
   announcements: SocialAnnouncement[];
@@ -182,10 +182,14 @@ export const SocialDonationBanner: React.FC<SocialDonationBannerProps> = ({
               </button>
             </div>
 
-            <p className="text-xs text-zinc-600 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Pembayaran via <strong>Bank BRI Virtual Account</strong> atau <strong>QRIS</strong>.</span>
-            </p>
+            <div className="flex items-center gap-2">
+              <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[11px] font-bold text-blue-800">
+                Bank BRI Virtual Account
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800">
+                QRIS
+              </span>
+            </div>
 
             <form onSubmit={handleDonateMidtrans} className="space-y-3.5">
               <div>
