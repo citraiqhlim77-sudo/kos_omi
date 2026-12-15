@@ -7,6 +7,7 @@ import {
   verifySocialDonationMidtransAction,
 } from '@/actions/rent-schedule';
 import { loadSnapScript, triggerSnapPayment } from '@/lib/payment/snap-client';
+import { triggerLiveNotificationsRefresh } from '@/components/layout/LiveNotifBell';
 import { HeartHandshake, X, CheckCircle2, ShieldCheck, CreditCard } from 'lucide-react';
 
 interface SocialDonationBannerProps {
@@ -63,6 +64,7 @@ export const SocialDonationBanner: React.FC<SocialDonationBannerProps> = ({
           setFeedback(check.message);
           setDismissedIds((prev) => [...prev, activeModal.id]);
           setActiveModal(null);
+          triggerLiveNotificationsRefresh();
           setAmount('10000');
           setNotes('');
           return true;

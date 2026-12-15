@@ -10,6 +10,7 @@ import {
   verifyMonthlyBillMidtransAction,
 } from '@/actions/billing';
 import { loadSnapScript, triggerSnapPayment } from '@/lib/payment/snap-client';
+import { triggerLiveNotificationsRefresh } from '@/components/layout/LiveNotifBell';
 import {
   CreditCard,
   Clock,
@@ -99,6 +100,7 @@ export const PenghuniDashboardClient: React.FC<PenghuniDashboardClientProps> = (
             ...prev.filter((b) => b.id !== check.bill!.id),
           ]);
           setIsPayModalOpen(false);
+          triggerLiveNotificationsRefresh();
           setToastMessage(`Tagihan ${check.bill.invoiceCode} berhasil dibayar LUNAS!`);
           setTimeout(() => setToastMessage(null), 6000);
           return true;

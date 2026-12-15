@@ -78,6 +78,30 @@ function formatNotificationTemplateLabel(template: string): string {
     return `Pengingat Pembayaran Tagihan Sewa (${matchReminder[1]})`;
   }
 
+  // pengingat_sewa_3bulanan_kamar_17
+  const match3Bln = raw.match(/pengingat_sewa_3bulanan_kamar_([A-Za-z0-9-]+)/i);
+  if (match3Bln) {
+    return `Pengingat Jadwal Sewa 3-Bulanan Kamar No. ${match3Bln[1]}`;
+  }
+
+  // peringatan_final_7_hari_kamar_17
+  const matchFinal = raw.match(/peringatan_final_7_hari_kamar_([A-Za-z0-9-]+)/i);
+  if (matchFinal) {
+    return `Peringatan Final Batas Tempo 7 Hari Kamar No. ${matchFinal[1]}`;
+  }
+
+  // iuran_duka_cita_midtrans_kamar_17 / iuran_duka_cita_masuk_kamar_17
+  const matchDonasi = raw.match(/iuran_duka_cita_(?:midtrans|masuk)_kamar_([A-Za-z0-9-]+)/i);
+  if (matchDonasi) {
+    return `Donasi Iuran Duka Cita Masuk (Kamar No. ${matchDonasi[1]})`;
+  }
+
+  // pengajuan_tempo_kamar_17
+  const matchTempo = raw.match(/pengajuan_tempo_kamar_([A-Za-z0-9-]+)/i);
+  if (matchTempo) {
+    return `Pengajuan Perpanjangan Waktu Bayar (Kamar No. ${matchTempo[1]})`;
+  }
+
   if (!raw.includes('_')) return raw;
 
   return raw

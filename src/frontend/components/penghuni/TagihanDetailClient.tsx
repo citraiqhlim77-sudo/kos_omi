@@ -9,6 +9,7 @@ import {
   verifyMonthlyBillMidtransAction,
 } from '@/actions/billing';
 import { loadSnapScript, triggerSnapPayment } from '@/lib/payment/snap-client';
+import { triggerLiveNotificationsRefresh } from '@/components/layout/LiveNotifBell';
 import {
 Printer,
 ArrowLeft,
@@ -73,6 +74,7 @@ export const TagihanDetailClient: React.FC<TagihanDetailClientProps> = ({
         if (check.isPaid && check.bill) {
           setBill(check.bill);
           setIsPayModalOpen(false);
+          triggerLiveNotificationsRefresh();
           setToastMessage(`Tagihan ${check.bill.invoiceCode} berhasil dibayar LUNAS!`);
           setTimeout(() => setToastMessage(null), 6000);
           return true;

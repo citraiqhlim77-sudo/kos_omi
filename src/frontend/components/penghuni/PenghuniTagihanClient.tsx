@@ -9,6 +9,7 @@ import {
   verifyMonthlyBillMidtransAction,
 } from '@/actions/billing';
 import { loadSnapScript, triggerSnapPayment } from '@/lib/payment/snap-client';
+import { triggerLiveNotificationsRefresh } from '@/components/layout/LiveNotifBell';
 import {
 type RoomRentScheduleItem,
 requestRentExtensionAction,
@@ -134,6 +135,7 @@ export const PenghuniTagihanClient: React.FC<PenghuniTagihanClientProps> = ({
             prev.map((item) => (item.id === check.bill!.id ? check.bill! : item))
           );
           setIsPayModalOpen(false);
+          triggerLiveNotificationsRefresh();
           setToastMessage(`Tagihan ${check.bill.invoiceCode} berhasil dibayar LUNAS!`);
           setTimeout(() => setToastMessage(null), 6000);
           return true;
