@@ -641,7 +641,7 @@ export async function payMonthlyBillAction(
  */
 export async function createSnapForMonthlyBillAction(
   invoiceCode: string,
-  forceNewSession = false
+  _forceNewSession = true
 ): Promise<{
   success: boolean;
   message: string;
@@ -661,9 +661,9 @@ export async function createSnapForMonthlyBillAction(
   try {
     const { paymentGateway } = await import('@/lib/payment/gateway');
     const amount = Math.round(bill.totalAmount || bill.rentAmount || bill.amount || 2500000);
-    const orderId = forceNewSession
-      ? `${bill.invoiceCode}-M${Date.now().toString().slice(-4)}`
-      : bill.invoiceCode;
+    // Selalu gunakan suffix unik (-MXXXXXX) agar 1x klik langsung membuka pilihan BRI VA & QRIS tanpa pernah bentrok order_id lama di Midtrans
+    const uniqueSuffix = `${Date.now().toString().slice(-4)}${Math.floor(10 + Math.random() * 90)}`;
+    const orderId = `${bill.invoiceCode}-M${uniqueSuffix}`;
     const snap = await paymentGateway.createSnapTransaction({
       orderId,
       grossAmount: amount,
@@ -684,9 +684,7 @@ export async function createSnapForMonthlyBillAction(
 
     return {
       success: true,
-      message: forceNewSession
-        ? 'Sesi baru Midtrans siap. Silakan pilih ulang Bank BRI Virtual Account atau QRIS.'
-        : 'Sesi pembayaran Midtrans siap digunakan.',
+      message: 'Sesi pembayaran Midtrans siap digunakan.',
       orderId: snap.orderId || orderId,
       snapToken: snap.token,
       redirectUrl: snap.redirectUrl,
